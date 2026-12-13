@@ -26,12 +26,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4       # reads packageManager from package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci                     # needs @ast-grep/cli as a devDependency
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile   # needs @ast-grep/cli as a devDependency
       - name: Run learned rules
-        run: npx ast-grep scan --config .unslop/sgconfig.yml
+        run: pnpm exec ast-grep scan --config .unslop/sgconfig.yml
 ```
 
 `ast-grep scan` exits non-zero on any `error`-severity finding, so this fails the job and
@@ -41,7 +43,7 @@ where an agent can read it.
 If you would rather not add a dependency, install the binary directly:
 
 ```yaml
-      - run: npm install -g @ast-grep/cli
+      - run: pnpm add -g @ast-grep/cli
       - run: ast-grep scan --config .unslop/sgconfig.yml
 ```
 
@@ -54,7 +56,7 @@ No framework required:
 # .git/hooks/pre-commit
 set -e
 if [ -f .unslop/sgconfig.yml ]; then
-  npx ast-grep scan --config .unslop/sgconfig.yml --staged
+  pnpm exec ast-grep scan --config .unslop/sgconfig.yml --staged
 fi
 ```
 
@@ -97,7 +99,7 @@ enough to script this as a scheduled job.
 The error message is written for a model, so pass it through verbatim:
 
 ```
-run: npx ast-grep scan --config .unslop/sgconfig.yml
+run: pnpm exec ast-grep scan --config .unslop/sgconfig.yml
 on failure:
   read the `message` field of each finding
   apply the replacement it names, in the file it names

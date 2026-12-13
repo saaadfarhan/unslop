@@ -6,7 +6,7 @@ Every agent mistake that survives review is a missing constraint. `unslop` mines
 constraints out of your own git history:
 
 ```
-npx unslop learn <commit-sha>
+pnpm dlx unslop learn <commit-sha>
 ```
 
 It reads the commit, isolates the anti-pattern that the fix removed, synthesises an
@@ -15,7 +15,7 @@ the rule until it is proven** against the buggy revision, the fixed revision, th
 the repo, and generated fixtures.
 
 ```console
-$ npx unslop learn 2993044
+$ pnpm dlx unslop learn 2993044
 
 🔍 Analyzing commit 2993044 ("fix: remove setTimeout race when focusing the modal")
 · src/components/Modal.tsx:13  -4 +1  call_expression
@@ -44,28 +44,30 @@ shape an agent can act on without extra prompting.
 
 ## Quickstart
 
-Requires Node **>= 22.18** (runs TypeScript directly, no build step).
+Requires Node **>= 22.18** (runs TypeScript directly, no build step) and **pnpm**
+(pinned in `package.json`; run `corepack enable` once if you don't have it).
 
 ```bash
-npm install
-npm test          # 10 tests, incl. an end-to-end learn on a throwaway git repo
+pnpm install
+pnpm test         # 10 tests, incl. an end-to-end learn on a throwaway git repo
 ./unslop --help   # launcher that finds a local Node if `node` is not on PATH
-npm run demo      # full story against a generated 3-commit repo
+pnpm demo         # full story against a generated 3-commit repo
 ```
 
 In one of your own repositories:
 
 ```bash
-/path/to/unslop/unslop learn <sha>    # or: npm link && unslop learn <sha>
-unslop check                          # run every learned rule
-unslop list                           # what has been learned, and from where
+cd /path/to/unslop && pnpm link --global   # exposes the `unslop` binary
+unslop learn <sha>                         # learn a rule from a fix commit
+unslop check                               # run every learned rule
+unslop list                                # what has been learned, and from where
 ```
 
 `unslop check` exits non-zero on findings, so it drops straight into CI or a pre-commit
 hook. Emitted rules are plain ast-grep YAML — they work without `unslop` installed:
 
 ```bash
-ast-grep scan --config .unslop/sgconfig.yml
+pnpm exec ast-grep scan --config .unslop/sgconfig.yml
 ```
 
 ## What "verified" means

@@ -7,7 +7,7 @@ contains an embedded git repository.
 
 ```bash
 bash examples/setup-demo-repo.sh   # build .unslop-demo from the template + patches
-npm run demo                       # full walkthrough
+pnpm demo                          # full walkthrough
 ```
 
 Rebuilding from a template and two patches is deliberate. The patches are the same
@@ -50,7 +50,7 @@ Note what stayed literal: `setTimeout` and the `0`, the `JSON.parse`/`JSON.strin
 chain. Note what became a metavariable: the callback and the cloned value. The ladder
 only abstracts payload, never the API shape that identifies the bug.
 
-## What `npm run demo` walks through
+## What `pnpm demo` walks through
 
 1. Learn the JSON rule from `HEAD^`.
 2. Learn the setTimeout rule from `HEAD` (rules compound; the corpus grows).

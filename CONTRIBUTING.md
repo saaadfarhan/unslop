@@ -8,11 +8,15 @@
 - `git` on `PATH` (the tests create throwaway repositories).
 
 ```bash
-npm install
-npm test          # node --test, includes an end-to-end learn
-npm run typecheck # tsc --noEmit
-npm run demo      # generates .unslop-demo/ and walks the whole story
+pnpm install
+pnpm test         # node --test, includes an end-to-end learn
+pnpm typecheck    # tsc --noEmit
+pnpm demo         # generates .unslop-demo/ and walks the whole story
 ```
+
+pnpm is pinned via `packageManager` in `package.json`; `corepack enable` will fetch the
+right version automatically. Use `pnpm install --frozen-lockfile` in CI so the lockfile
+is authoritative.
 
 No global `node`? The `./unslop` launcher falls back to `~/node-v*/bin/node`. For the
 tests themselves, put a Node binary on `PATH` or invoke it directly
