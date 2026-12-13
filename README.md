@@ -4,6 +4,33 @@
 
 **Turn a bug-fix commit into a deterministic lint rule with an agent-readable error message.**
 
+Every rule must survive four oracles. The fixed tree is the negative corpus, so a lazy
+pattern that also matches legitimate code never reaches disk:
+
+```text
+fix commit 2993044
+  - setTimeout(() => input.focus(), 0)
+  + if (open) inputRef.current?.focus()
+
+candidate  setTimeout($$$ARGS, $ARG2)
+  ├─ ① matches the removed code .................. ✔
+  ├─ ② does not match the fix .................... ✔
+  ├─ ③ zero hits in the working tree ............. ✘
+  │    negative corpus: useDebounced.ts:8
+  │      setTimeout(..., delay)  ← a legitimate debounce
+  │      the pattern is too broad
+  └─ ④ real ast-grep over fixtures ............... not reached
+
+tighten    setTimeout($$$ARGS, 0)
+  ├─ ① ✔    ② ✔    ③ ✔    ④ ✔
+  └─ ✅ .unslop/rules/no-set-timeout-zero.yml
+```
+
+Oracle ③ is the one that matters: the repo is a free negative corpus. A broad
+`setTimeout($$$ARGS)` is rejected by a legitimate debounce elsewhere, forcing the
+synthesiser to keep the `0`. If the same anti-pattern is still present at HEAD,
+`unslop` refuses to save the rule at all.
+
 Every agent mistake that survives review is a missing constraint. `unslop` mines those
 constraints out of your own git history:
 
@@ -94,21 +121,6 @@ hook. Emitted rules are plain ast-grep YAML — they work without `unslop` insta
 pnpm exec ast-grep scan --config .unslop/sgconfig.yml
 ```
 
-## What "verified" means
-
-A rule is only written to disk if **all four** oracles agree:
-
-| # | Oracle | Catches |
-|---|--------|---------|
-| 1 | matches the removed code | a rule that doesn't catch the bug it was learned from |
-| 2 | does **not** match the added code | a rule that flags the fix itself |
-| 3 | **zero** hits anywhere in the working tree | a rule that is too broad (e.g. `setTimeout($$$A)` also matches a legitimate 500 ms debounce) |
-| 4 | the emitted YAML is re-run by the real `ast-grep` CLI over 2 bad + 2 good fixtures | YAML/pattern bugs between the synthesis model and the engine |
-
-Oracle 3 is the interesting one: the fixed tree is a free negative corpus. Broad
-patterns get rejected automatically and the synthesiser has to keep tightening until it
-describes only the thing the commit removed.
-
 ## How the pattern is synthesised
 
 The original sketch fed the diff to an LLM and asked for a GritQL/Semgrep pattern. This
@@ -174,8 +186,9 @@ unslop list                  rules, their patterns, and their source commits
 
 - **Syntactic shapes only.** `setTimeout(…, 0)`, `JSON.parse(JSON.stringify(x))`,
   `dangerouslySetInnerHTML` and friends are easy. "An effect whose only job is to copy
-  props into state" is a *relational* rule — it needs `all`/`has`/`inside` combinators,
-  which this version does not synthesise yet.
+  props into state" is a *relational* rule — it needs `all`/`has`/`inside` combinators.
+  Those are deliberately deferred to v2; see the
+  [roadmap in DESIGN.md](./DESIGN.md#roadmap-that-the-current-design-leaves-open).
 - **The corpus only knows the current tree.** A rule can be broad in theory
   (`JSON.parse(…)` would be) and still pass if the repo has no other instance today.
   Oracle 3 is precision against reality, not against hypotheticals.
