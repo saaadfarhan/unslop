@@ -75,3 +75,24 @@ silently drift from the code it claims to teach.
 - No runtime dependencies beyond ast-grep. Prefer the Node standard library.
 - Errors should teach: say what was rejected *and* the file:line that rejected it.
 - Keep the CLI output stable-ish; tests assert on ids, patterns, and message fragments.
+
+## Releasing
+
+Releases are tag-driven; `main` pushes run CI, `v*` tag pushes publish a release.
+
+1. Bump `version` in `package.json` and add a `CHANGELOG.md` entry.
+2. Commit, then tag the commit:
+
+   ```bash
+   git tag -a v0.1.0 -m "unslop v0.1.0"
+   git push --follow-tags origin main
+   ```
+
+3. `.github/workflows/release.yml` checks that the tag and `package.json` agree, runs the
+   tests, packs `unslop-<version>.tgz`, and publishes the GitHub release with the tarball
+   attached.
+
+A plain `git push` does **not** push tags; without `--follow-tags` (or
+`git push origin v0.1.0`) no release workflow runs. If you need to fix the author or move a
+tag, use `git commit --amend --reset-author` / `git tag -f` and force-push with
+`--force-with-lease`.
