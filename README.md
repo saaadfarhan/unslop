@@ -44,6 +44,18 @@ The error message is the product: it says what is banned, **why** (lifted from t
 commit body), and the exact replacement that this codebase already chose. That is the
 shape an agent can act on without extra prompting.
 
+## Demo
+
+![unslop: learn two rules from two fix commits, then catch a reintroduced bug](./examples/demo.gif)
+
+Recorded from [`examples/demo.tape`](./examples/demo.tape) against the generated demo
+repo. To re-record it, install `vhs` and `ttyd` (`brew install vhs ttyd` on macOS,
+`pacman -S vhs ttyd` on Arch), then:
+
+```bash
+pnpm demo:record   # writes examples/demo.gif
+```
+
 ## Quickstart
 
 Requires Node **>= 22.18** (runs TypeScript directly, no build step) and **pnpm**
@@ -197,5 +209,7 @@ examples/demo-repo/   fixed-state React template (not a git repo itself)
 examples/patches/     the two fix commits, as forward patches
 examples/setup-demo-repo.sh  rebuilds .unslop-demo/ from template + patches
 examples/demo.sh      the whole story, including a reintroduced bug
+examples/demo.tape    VHS script that records examples/demo.gif
+examples/fixtures/    deliberately bad file the demo reintroduces
 docs/ci.md            CI, pre-commit, and review guidance
 ```

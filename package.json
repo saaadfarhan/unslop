@@ -13,7 +13,8 @@
   "scripts": {
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "demo": "bash examples/demo.sh"
+    "demo": "bash examples/demo.sh",
+    "demo:record": "vhs examples/demo.tape"
   },
   "keywords": [
     "lint",

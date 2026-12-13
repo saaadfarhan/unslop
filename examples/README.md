@@ -57,8 +57,27 @@ only abstracts payload, never the API shape that identifies the bug.
 3. `unslop list` — both rules, their patterns, their source commits.
 4. `unslop check` — zero findings on the fixed tree, exit 0.
 5. `unslop check --at HEAD^` — the rule fires on the revision it was learned from.
-6. A new `Toast.tsx` reintroduces `setTimeout(..., 0)`; `unslop check` exits 1 with the
+6. A new `Dialog.tsx` reintroduces `setTimeout(..., 0)`; `unslop check` exits 1 with the
    prescriptive message. That is the guardrail doing its job in CI or in an agent loop.
+
+## Recording it
+
+[`demo.tape`](./demo.tape) is a [VHS](https://github.com/charmbracelet/vhs) script that
+records the walkthrough to `demo.gif`. VHS needs `ttyd` and `ffmpeg`:
+
+```bash
+# Arch
+sudo pacman -S vhs ttyd ffmpeg
+# macOS
+brew install vhs ttyd ffmpeg
+
+pnpm demo:record        # from the repo root; writes examples/demo.gif
+vhs examples/demo.tape  # same thing without pnpm
+```
+
+The tape hides setup and cleanup keystrokes and shows only the commands worth watching.
+It runs the real CLI against `.unslop-demo/`, so re-record after changing output
+formatting; a demo that doesn't match the binary is worse than no demo.
 
 ## Poking at it yourself
 

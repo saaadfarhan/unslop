@@ -30,18 +30,12 @@ echo "── 5. The same rule against the buggy revision it came from ───�
 
 echo
 echo "── 6. An agent reintroduces the bug ──────────────────────────────────"
-cat > "$REPO/src/Toast.tsx" <<'TSX'
-export function Toast({ show }: { show: boolean }) {
-  if (!show) return null
-  setTimeout(() => document.title = 'toast', 0)
-  return <div>saved</div>
-}
-TSX
+cp examples/fixtures/dialog-bad.tsx "$REPO/src/Dialog.tsx"
 set +e
 ./unslop check --repo "$REPO"
 STATUS=$?
 set -e
-rm "$REPO/src/Toast.tsx"
+rm "$REPO/src/Dialog.tsx"
 
 echo
 if [ "$STATUS" -eq 0 ]; then
