@@ -1,0 +1,46 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json v$version"
+            exit 1
+          fi
+
+      - run: pnpm test
+      - run: pnpm typecheck
+
+      - name: Pack the CLI
+        run: pnpm pack --pack-destination dist
+
+      - name: Publish GitHub release
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.tgz \
+            --verify-tag \
+            --generate-notes \
+            --title "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}

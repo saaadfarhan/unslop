@@ -1,5 +1,7 @@
 # unslop
 
+[![GitHub release](https://img.shields.io/github/v/release/saaadfarhan/unslop?sort=semver)](https://github.com/saaadfarhan/unslop/releases)
+
 **Turn a bug-fix commit into a deterministic lint rule with an agent-readable error message.**
 
 Every agent mistake that survives review is a missing constraint. `unslop` mines those
@@ -61,6 +63,12 @@ cd /path/to/unslop && pnpm link --global   # exposes the `unslop` binary
 unslop learn <sha>                         # learn a rule from a fix commit
 unslop check                               # run every learned rule
 unslop list                                # what has been learned, and from where
+```
+
+Or install the release tarball globally, without cloning:
+
+```bash
+pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.1.0/unslop-0.1.0.tgz
 ```
 
 `unslop check` exits non-zero on findings, so it drops straight into CI or a pre-commit
@@ -169,6 +177,7 @@ unslop list                  rules, their patterns, and their source commits
 | [`docs/ci.md`](./docs/ci.md) | running learned rules in CI and pre-commit, reviewing `.unslop/` changes, agent loops |
 | [`examples/README.md`](./examples/README.md) | the demo repository, the patches it is built from, and what each walkthrough step proves |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | local setup, module responsibilities, the invariants synthesis depends on |
+| [`CHANGELOG.md`](./CHANGELOG.md) | release notes and version history |
 
 ## Layout
 
