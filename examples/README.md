@@ -1,0 +1,74 @@
+# The demo repository
+
+`demo-repo/` is a **template**: a small React + TypeScript app tracked in its *fixed*
+state. The actual git repository used by the demo is generated at `.unslop-demo/`
+(gitignored) by [`setup-demo-repo.sh`](./setup-demo-repo.sh), so this project never
+contains an embedded git repository.
+
+```bash
+bash examples/setup-demo-repo.sh   # build .unslop-demo from the template + patches
+npm run demo                       # full walkthrough
+```
+
+Rebuilding from a template and two patches is deliberate. The patches are the same
+before/after pairs `unslop` learns from, so if the template ever drifts from the
+patches, setup fails instead of silently demoing a fiction.
+
+## The three commits
+
+| Commit | File | What the fix teaches |
+|---|---|---|
+| `feat: add settings modal and draft helpers` | — | the bad baseline |
+| `fix: avoid JSON round-trip when cloning drafts` | `src/state/clone.ts` | `JSON.parse(JSON.stringify(x))` → `structuredClone(x)` |
+| `fix: remove setTimeout race when focusing the modal` | `src/components/Modal.tsx` | `setTimeout(fn, 0)` → synchronous focus in the effect |
+
+The commit bodies are real rationales, and they become the "why" in the generated error
+messages. That is the whole point of the tool: the explanation a reviewer already wrote
+is the text an agent should get on the next infraction.
+
+`src/hooks/useDebounced.ts` is the deliberate decoy — a legitimate
+`setTimeout(fn, 500)`. It exists so an over-broad rule (`setTimeout($$$ARGS)`) is rejected
+by the repository itself, not by a hard-coded heuristic.
+
+## What learning produces
+
+```console
+$ ./unslop learn HEAD --repo .unslop-demo
+· Pattern: setTimeout($$$ARGS, 0)
+PASS 2 bad fixture(s) fire, 2 good fixture(s) quiet, 1 hit(s) at HEAD^, 0 hits at HEAD
+✅ Saved rule: .unslop/rules/no-set-timeout-zero.yml
+```
+
+```console
+$ ./unslop learn HEAD^ --repo .unslop-demo
+· Pattern: JSON.parse(JSON.stringify($V2))
+PASS 2 bad fixture(s) fire, 2 good fixture(s) quiet, 1 hit(s) at HEAD^, 0 hits at HEAD
+✅ Saved rule: .unslop/rules/no-json-parse.yml
+```
+
+Note what stayed literal: `setTimeout` and the `0`, the `JSON.parse`/`JSON.stringify`
+chain. Note what became a metavariable: the callback and the cloned value. The ladder
+only abstracts payload, never the API shape that identifies the bug.
+
+## What `npm run demo` walks through
+
+1. Learn the JSON rule from `HEAD^`.
+2. Learn the setTimeout rule from `HEAD` (rules compound; the corpus grows).
+3. `unslop list` — both rules, their patterns, their source commits.
+4. `unslop check` — zero findings on the fixed tree, exit 0.
+5. `unslop check --at HEAD^` — the rule fires on the revision it was learned from.
+6. A new `Toast.tsx` reintroduces `setTimeout(..., 0)`; `unslop check` exits 1 with the
+   prescriptive message. That is the guardrail doing its job in CI or in an agent loop.
+
+## Poking at it yourself
+
+```bash
+cd .unslop-demo
+git log --oneline
+git show HEAD                 # the setTimeout fix
+cat .unslop/rules/*.yml       # the emitted rules
+../../unslop explain HEAD --verbose   # watch candidates get rejected by the corpus
+```
+
+`--verbose` is the best way to understand the synthesiser: it prints every candidate
+pattern the engine rejected and the exact file:line that proved it too broad.

@@ -1,0 +1,16 @@
+diff --git a/src/components/Modal.tsx b/src/components/Modal.tsx
+index bd0f044..f01aaee 100644
+--- a/src/components/Modal.tsx
++++ b/src/components/Modal.tsx
+@@ -9,10 +9,7 @@ export function Modal({ open, onClose }: ModalProps) {
+   const inputRef = useRef<HTMLInputElement>(null)
+ 
+   useEffect(() => {
+-    if (!open) return
+-    setTimeout(() => {
+-      inputRef.current?.focus()
+-    }, 0)
++    if (open) inputRef.current?.focus()
+   }, [open])
+ 
+   if (!open) return null

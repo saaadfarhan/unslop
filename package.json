@@ -1,0 +1,32 @@
+{
+  "name": "unslop",
+  "version": "0.1.0",
+  "description": "Turn a bug-fix commit into a deterministic, agent-readable lint rule.",
+  "type": "module",
+  "bin": {
+    "unslop": "./bin/unslop.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "demo": "bash examples/demo.sh"
+  },
+  "keywords": [
+    "lint",
+    "ast-grep",
+    "agents",
+    "code-review"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@ast-grep/cli": "^0.51.4",
+    "@ast-grep/napi": "^0.51.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

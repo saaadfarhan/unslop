@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Convenience launcher so the tool works without a system-wide `node` on PATH.
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if command -v node >/dev/null 2>&1; then
+  NODE=node
+else
+  NODE="$(ls -d "$HOME"/node-v*/bin/node 2>/dev/null | sort -V | tail -1 || true)"
+fi
+
+if [ -z "${NODE:-}" ]; then
+  echo "unslop needs Node >= 22.18 (for native TypeScript execution)." >&2
+  exit 1
+fi
+
+exec "$NODE" "$DIR/bin/unslop.ts" "$@"
