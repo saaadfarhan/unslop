@@ -56,6 +56,10 @@ repo. To re-record it, install `vhs` and `ttyd` (`brew install vhs ttyd` on macO
 pnpm demo:record   # writes examples/demo.gif
 ```
 
+For social feeds the README GIF is too dense. `pnpm demo:x` records a 4:5 portrait cut
+(54 columns, 34 px type, one rule, ~18 s) to `examples/x-demo.mp4`. Upload the MP4
+directly to X — it re-encodes GIFs to video anyway, so a GIF is both blurrier and larger.
+
 ## Quickstart
 
 Requires Node **>= 22.18** (runs TypeScript directly, no build step) and **pnpm**
@@ -210,6 +214,7 @@ examples/patches/     the two fix commits, as forward patches
 examples/setup-demo-repo.sh  rebuilds .unslop-demo/ from template + patches
 examples/demo.sh      the whole story, including a reintroduced bug
 examples/demo.tape    VHS script that records examples/demo.gif
+examples/x-demo.tape  VHS script for the 4:5 social cut (x-demo.mp4)
 examples/fixtures/    deliberately bad file the demo reintroduces
 docs/ci.md            CI, pre-commit, and review guidance
 ```

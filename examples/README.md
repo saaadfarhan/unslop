@@ -79,6 +79,19 @@ The tape hides setup and cleanup keystrokes and shows only the commands worth wa
 It runs the real CLI against `.unslop-demo/`, so re-record after changing output
 formatting; a demo that doesn't match the binary is worse than no demo.
 
+## Social cut
+
+[`x-demo.tape`](./x-demo.tape) is the version for X (or any feed that renders at
+~600 px wide): 1200×1500, 54 columns, 34 px type, one rule, ~18 seconds.
+
+```bash
+pnpm demo:x   # writes examples/x-demo.mp4
+```
+
+Post the MP4, not a GIF. X converts GIF uploads to video regardless, so the GIF path is
+strictly worse: larger file, dithering, and no faststart. The tape ends on the failure
+message, which is the part people need to read.
+
 ## Poking at it yourself
 
 ```bash

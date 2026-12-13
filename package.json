@@ -14,7 +14,8 @@
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "demo": "bash examples/demo.sh",
-    "demo:record": "vhs examples/demo.tape"
+    "demo:record": "vhs examples/demo.tape",
+    "demo:x": "vhs examples/x-demo.tape"
   },
   "keywords": [
     "lint",
