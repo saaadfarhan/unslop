@@ -131,6 +131,14 @@ Or install the release tarball globally, without cloning:
 pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.2.1/unslop-0.2.1.tgz
 ```
 
+### Agent skill
+
+```bash
+# Install the unslop skill (Claude Code, Cursor, Codex, Antigravity, etc.)
+npx skills add saaadfarhan/unslop
+# Or from a local clone: cp -r /path/to/unslop/skills/unslop ~/.agents/skills/unslop
+```
+
 ## Features
 
 ### Commands
