@@ -84,7 +84,7 @@ Rules rot: a refactor moves the code and the pattern silently stops matching. Tw
 checks:
 
 ```bash
-# Does the rule still fire on the commit it was learned from?
+# Exits 1 while the rule still fires (expected), 0 if it has rotted.
 unslop check --at <sha>~ --repo .
 
 # Does the rule still exist and parse?

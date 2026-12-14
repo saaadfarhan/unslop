@@ -26,7 +26,14 @@ echo "── 4. The fixed tree is clean ─────────────�
 
 echo
 echo "── 5. The same rule against the buggy revision it came from ──────────"
+set +e
 ./unslop check --at HEAD^ --repo "$REPO"
+AT_STATUS=$?
+set -e
+if [ "$AT_STATUS" -eq 0 ]; then
+  echo "FAIL: the rule did not fire on the revision it was learned from"
+  exit 1
+fi
 
 echo
 echo "── 6. An agent reintroduces the bug ──────────────────────────────────"

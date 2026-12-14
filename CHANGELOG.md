@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/) and releases are published from `v*` tags.
 
+## [Unreleased]
+
+### Fixed
+
+- `unslop check --at <ref>` now exits `1` when it finds violations, matching the contract
+  of `unslop check`. Previously the preview path always exited `0`.
+
+### Changed
+
+- README leads with the four-oracle diagram and consolidates commands, flags, oracles,
+  and artifacts into a `## Features` section.
+
 ## [0.1.0] - 2026-12-14
 
 First release.

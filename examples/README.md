@@ -56,7 +56,8 @@ only abstracts payload, never the API shape that identifies the bug.
 2. Learn the setTimeout rule from `HEAD` (rules compound; the corpus grows).
 3. `unslop list` — both rules, their patterns, their source commits.
 4. `unslop check` — zero findings on the fixed tree, exit 0.
-5. `unslop check --at HEAD^` — the rule fires on the revision it was learned from.
+5. `unslop check --at HEAD^` — the rule fires on the revision it was learned from
+   (exit 1, same contract as `check`).
 6. A new `Dialog.tsx` reintroduces `setTimeout(..., 0)`; `unslop check` exits 1 with the
    prescriptive message. That is the guardrail doing its job in CI or in an agent loop.
 

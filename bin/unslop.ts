@@ -79,7 +79,7 @@ function help(): void {
 
 ${ui.bold('usage')}
   unslop learn [ref]            learn a rule from a commit diff (default: HEAD)
-  unslop explain [ref]          same, but print the rule and rejected candidates, save nothing
+  unslop explain [ref]          same, but print the rule and save nothing (--verbose for rejections)
   unslop check                  run learned rules over the repo
   unslop check --at <ref>       run learned rules over an older revision
   unslop list                   list learned rules
@@ -136,7 +136,7 @@ function main(): number {
         console.log(`${ui.bold('unslop check')} ${ui.dim(`@ ${flags.at}`)} — ${findings.length} finding(s)`)
         printFindings(findings, dir)
       })
-      return 0
+      return findings.length ? 1 : 0
     }
     const findings = scanRepo(repo)
     console.log(`${ui.bold('unslop check')} — ${findings.length} finding(s)`)
