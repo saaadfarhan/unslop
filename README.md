@@ -73,15 +73,26 @@ shape an agent can act on without extra prompting.
 
 ## Demo
 
-![unslop: learn two rules from two fix commits, then catch a reintroduced bug](./examples/demo.gif)
+![unslop: a flat pattern loses to HEAD, then relational synthesis lands on a scoped rule](./examples/relational.gif)
 
-Recorded from [`examples/demo.tape`](./examples/demo.tape) against the generated demo
-repo. To re-record it, install `vhs` and `ttyd` (`brew install vhs ttyd` on macOS,
-`pacman -S vhs ttyd` on Arch), then:
+A fix removes a top-level `setState` inside `useEffect`. The flat ladder's candidates
+either hit the legitimate async effect still at HEAD or overfit the statement order, so
+the v0.2 relational ladder takes over: un-scoped `has` is rejected by
+`fetch(...).then(r => setData(r))`, and the scoped rule wins. The async effect is saved as
+a good fixture; `check --at HEAD^` exits `1`, `check` exits `0`.
+
+Recorded from [`examples/relational.tape`](./examples/relational.tape) against the
+generated relational demo repo. To re-record it, install `vhs` and `ttyd`
+(`brew install vhs ttyd` on macOS, `pacman -S vhs ttyd` on Arch), then:
 
 ```bash
-pnpm demo:record   # writes examples/demo.gif
+pnpm demo:relational:record   # writes examples/relational.gif
+pnpm demo:relational          # run the same story without recording
 ```
+
+The original v0.1 walkthrough — learn two rules from two commits, then catch a
+reintroduced bug — is still at [`examples/demo.gif`](./examples/demo.gif), recorded from
+[`examples/demo.tape`](./examples/demo.tape) with `pnpm demo:record`.
 
 For social feeds the README GIF is too dense. `pnpm demo:x` records a 4:5 portrait cut
 (54 columns, 34 px type, one rule, ~18 s) to `examples/x-demo.mp4`. Upload the MP4
@@ -96,7 +107,8 @@ Requires Node **>= 22.18** (runs TypeScript directly, no build step) and **pnpm*
 pnpm install
 pnpm test         # 14 tests, incl. relational fallback and the CLI exit contract
 ./unslop --help   # launcher that finds a local Node if `node` is not on PATH
-pnpm demo         # full story against a generated 3-commit repo
+pnpm demo         # v0.1 story: three commits, two rules, a reintroduced bug
+pnpm demo:relational  # v0.2 story: the flat ladder fails, the scoped rule lands
 ```
 
 In one of your own repositories:
@@ -111,7 +123,7 @@ unslop list                                # what has been learned, and from whe
 Or install the release tarball globally, without cloning:
 
 ```bash
-pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.1.0/unslop-0.1.0.tgz
+pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.2.0/unslop-0.2.0.tgz
 ```
 
 ## Features

@@ -61,6 +61,47 @@ only abstracts payload, never the API shape that identifies the bug.
 6. A new `Dialog.tsx` reintroduces `setTimeout(..., 0)`; `unslop check` exits 1 with the
    prescriptive message. That is the guardrail doing its job in CI or in an agent loop.
 
+## Relational demo (v0.2)
+
+`relational-demo/` is a second template, generated at `.unslop-relational-demo/` by
+[`setup-relational-demo.sh`](./setup-relational-demo.sh). Its one fix removes a
+top-level `setState` from an effect while a legitimate async effect stays at HEAD:
+
+```tsx
+useEffect(() => {
+  setCount(props.count)
+}, [])
+```
+
+That shape is why the flat ladder cannot win. Every candidate broad enough to generalise
+hits the fetch effect; the candidate narrow enough to miss it only matches the exact
+statement layout and fails the structural fixture. The relational ladder then rejects
+un-scoped `has` because `fetch(...).then(r => setData(r))` still contains a setter, and
+lands on the scoped rule:
+
+```yaml
+rule:
+  pattern: "useEffect($$$ARGS)"
+  has:
+    stopBy: "end"
+    kind: "call_expression"
+    regex: "^set[A-Z][A-Za-z0-9_$]*\\("
+    not:
+      inside:
+        stopBy:
+          pattern: "useEffect($$$ARGS)"
+        kind: "arrow_function"
+        ...
+```
+
+The legitimate async effect becomes `good-2.tsx`, proving the rule stays quiet one scope
+deeper.
+
+```bash
+pnpm demo:relational          # walk through it
+pnpm demo:relational:record   # writes examples/relational.gif (~14 s)
+```
+
 ## Recording it
 
 [`demo.tape`](./demo.tape) is a [VHS](https://github.com/charmbracelet/vhs) script that

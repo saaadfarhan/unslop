@@ -1,3 +1,5 @@
 node_modules/
 .unslop-demo/
+.unslop-relational-demo/
 examples/demo-repo/.unslop/
+examples/relational-demo/.unslop/

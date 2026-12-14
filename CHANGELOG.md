@@ -3,17 +3,19 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/) and releases are published from `v*` tags.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-14
 
 ### Added
 
-- Relational rule synthesis (v0.2) for callback-taking hooks and calls. When every flat
+- Relational rule synthesis for callback-taking hooks and calls. When every flat
   pattern is rejected, `unslop` searches a fixed ladder of `ast-grep` rule trees:
   coupled dependency binding (`all` + shared `$DEP`), containment (`has`), nested-callback
   scoping (`not: inside`), and a literal-witness fallback. Verification still uses the
   same four oracles and emits portable YAML.
 - Oracle 4 now inserts a benign sibling into the identifier-renamed bad fixture, so a
   flat pattern that only matches when the anti-pattern is the sole statement is rejected.
+- A 14-second relational demo (`examples/relational.gif`), generated from
+  `examples/relational.tape` and `pnpm demo:relational`.
 
 ### Fixed
 
@@ -55,4 +57,5 @@ First release.
   hypothetical code.
 - No `fix:` auto-rewrite is emitted; the replacement is carried in the message.
 
+[0.2.0]: https://github.com/saaadfarhan/unslop/releases/tag/v0.2.0
 [0.1.0]: https://github.com/saaadfarhan/unslop/releases/tag/v0.1.0
