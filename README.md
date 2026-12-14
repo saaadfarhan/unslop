@@ -94,7 +94,7 @@ Requires Node **>= 22.18** (runs TypeScript directly, no build step) and **pnpm*
 
 ```bash
 pnpm install
-pnpm test         # 11 tests, incl. the CLI exit contract and an end-to-end learn
+pnpm test         # 14 tests, incl. relational fallback and the CLI exit contract
 ./unslop --help   # launcher that finds a local Node if `node` is not on PATH
 pnpm demo         # full story against a generated 3-commit repo
 ```
@@ -147,6 +147,10 @@ pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.1.0/unslo
 - Uses a **deterministic abstraction ladder** — masks payload subtrees but never the
   callee; broader candidates are rejected until the saved pattern keeps the literal that
   identifies the bug (e.g. the `0` in `setTimeout(..., 0)`).
+- When the removed node is a callback-taking hook or call, falls through to a
+  **relational ladder**: `all` with a shared dependency binding, `has` containment,
+  `not: inside` nested-callback scoping, then a literal-witness rung. The same four
+  oracles prune each rung, so Oracle 3 counterexamples decide the shape.
 - Counterexample-guided: each candidate is checked against the bug, the fix, and the
   repository before it is widened further.
 - Supports **TS, TSX/JSX, JS, CSS, HTML**.
@@ -162,10 +166,13 @@ A rule is saved only if all four pass:
 3. **Zero hits in the working tree** — the repo is the negative corpus, so a broad
    pattern is rejected by legitimate code elsewhere.
 4. **The emitted YAML passes real `ast-grep`** over 2 bad + 2 good fixtures, including
-   identifier-renamed variants.
+   identifier-renamed variants and a structural variant with a benign sibling inside the
+   callback. A pattern that only works when the bad call is the sole statement is
+   rejected here.
 
-If the same anti-pattern still exists at `HEAD`, or only an overfitted exact-identifier
-pattern survives, `unslop` refuses to save and points at the offending location.
+If the raw removed code still exists at `HEAD`, `unslop` refuses and points at the
+offending location. If every flat and relational candidate is rejected by the corpus,
+it refuses rather than save a rule that is guaranteed to be noisy.
 
 ### What gets written
 
@@ -220,7 +227,13 @@ verification loop is cheap. So the pattern is searched for, deterministically:
    add matches. So the first candidate that matches the bug, skips the fix, and stays
    quiet on the repo is maximally general *for this repo*. Rejections are shown with
    `--verbose`, including the file:line that proved the pattern too broad.
-4. **Refuse rather than overfit.** If the only surviving pattern is the exact code with
+4. **Relational fallback.** If the removed node is a hook or callback-taking call and
+   every flat pattern loses to a counterexample or a structural fixture, build a rule
+   tree instead of a string. The rungs are fixed: couple the setter argument to the
+   dependency array (`all` + shared `$DEP`), require containment (`has`), exempt nested
+   callbacks (`not: inside`), then keep the witness callee literal. The four oracles are
+   unchanged; Oracle 3's counterexamples prune the generic rungs.
+5. **Refuse rather than overfit.** If the only surviving pattern is the exact code with
    cosmetic wildcards — which happens when the same anti-pattern is still present
    elsewhere at HEAD — `unslop` fails with the offending location instead of saving a
    rule that is guaranteed to be useless or noisy.
@@ -233,11 +246,15 @@ Design notes and the reasoning behind each choice: [`DESIGN.md`](./DESIGN.md).
 
 ## Limits (honest ones)
 
-- **Syntactic shapes only.** `setTimeout(…, 0)`, `JSON.parse(JSON.stringify(x))`,
-  `dangerouslySetInnerHTML` and friends are easy. "An effect whose only job is to copy
-  props into state" is a *relational* rule — it needs `all`/`has`/`inside` combinators.
-  Those are deliberately deferred to v2; see the
-  [roadmap in DESIGN.md](./DESIGN.md#roadmap-that-the-current-design-leaves-open).
+- **Relational rules are still structural, not semantic.** The v0.2 ladder covers
+  callback-taking calls and hooks: `all` + shared `$DEP` for prop→state coupling, `has`
+  for containment, `not: inside` to exempt nested callbacks, and a literal-witness rung.
+  It does not model data flow, aliasing, imports, or definitions in other functions, and
+  plain blocks/loops only work when they are themselves callback arguments.
+- **The setter convention is a heuristic.** `$SETTER` matches `^set[A-Z]`, which also
+  matches `setInterval`/`setTimeout`. A legitimate top-level `setInterval` in an effect
+  can reject every generic rung; the literal-witness rung is the deterministic fallback,
+  at the cost of naming the specific setter.
 - **The corpus only knows the current tree.** A rule can be broad in theory
   (`JSON.parse(…)` would be) and still pass if the repo has no other instance today.
   Oracle 3 is precision against reality, not against hypotheticals.
@@ -265,6 +282,7 @@ src/diff.ts           unified-diff parser + source filtering
 src/git.ts            commit metadata, file-at-revision, worktrees
 src/nodes.ts          AST helpers: node selection, deterministic renaming
 src/patterns.ts       the abstraction ladder (candidate synthesis)
+src/relational.ts     rule-tree synthesis: coupled/contained/scoped/literal candidates
 src/verify.ts         matcher compilation, repo corpus, fixtures
 src/rule.ts           id derivation, agent-first message, YAML emission
 src/learn.ts          orchestration + the four oracles

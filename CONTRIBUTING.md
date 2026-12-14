@@ -28,17 +28,21 @@ The pipeline is a straight line; each module has one job:
 
 ```
 diff.ts → nodes.ts → patterns.ts → verify.ts → rule.ts → store.ts
-                                     ↑
-                                  learn.ts (orchestration)
+                          │            ↑
+                          └→ relational.ts
+                                       ↑
+                                    learn.ts (orchestration)
 ```
 
 - **`src/diff.ts`** — parse unified diffs, filter unlearnable paths.
 - **`src/nodes.ts`** — AST helpers; node identity by `id()`, deterministic renaming.
-- **`src/patterns.ts`** — the abstraction ladder. This is the heart: change it and expect
-  the demo output and tests to move.
+- **`src/patterns.ts`** — the flat abstraction ladder. This is the heart: change it and
+  expect the demo output and tests to move.
+- **`src/relational.ts`** — the v0.2 rule-tree ladder (`all`/`has`/`not`/`inside`) and
+  its deterministic YAML serialiser. It only runs after the flat ladder is rejected.
 - **`src/verify.ts`** — compile patterns in-process, load the repo corpus, build fixtures.
 - **`src/rule.ts`** — the agent-facing contract: id, message, YAML.
-- **`src/learn.ts`** — site selection and the four oracles.
+- **`src/learn.ts`** — site selection, ladder dispatch, and the four oracles.
 - **`src/linter.ts`** — the only place that shells out to `ast-grep` (end-to-end check).
 
 ## Changing synthesis

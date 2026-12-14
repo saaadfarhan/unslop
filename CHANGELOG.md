@@ -5,6 +5,16 @@ All notable changes to this project are documented here. This project follows
 
 ## [Unreleased]
 
+### Added
+
+- Relational rule synthesis (v0.2) for callback-taking hooks and calls. When every flat
+  pattern is rejected, `unslop` searches a fixed ladder of `ast-grep` rule trees:
+  coupled dependency binding (`all` + shared `$DEP`), containment (`has`), nested-callback
+  scoping (`not: inside`), and a literal-witness fallback. Verification still uses the
+  same four oracles and emits portable YAML.
+- Oracle 4 now inserts a benign sibling into the identifier-renamed bad fixture, so a
+  flat pattern that only matches when the anti-pattern is the sole statement is rejected.
+
 ### Fixed
 
 - `unslop check --at <ref>` now exits `1` when it finds violations, matching the contract
@@ -14,6 +24,8 @@ All notable changes to this project are documented here. This project follows
 
 - README leads with the four-oracle diagram and consolidates commands, flags, oracles,
   and artifacts into a `## Features` section.
+- Limits now describe what relational synthesis does and does not model, instead of
+  deferring all relational rules to v2.
 
 ## [0.1.0] - 2026-12-14
 

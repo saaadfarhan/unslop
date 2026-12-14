@@ -10,6 +10,7 @@ export interface Hit {
   line: number
   column: number
   text: string
+  full: string
 }
 
 const MAX_FILES = 2000
@@ -71,6 +72,7 @@ export function findIn(sources: Source[], cfg: NapiConfig): Hit[] {
         line: pos.line + 1,
         column: pos.column + 1,
         text: node.text().split('\n')[0].trim(),
+        full: node.text(),
       })
     }
   }
@@ -83,7 +85,13 @@ export function firstHit(sources: Source[], cfg: NapiConfig): Hit | null {
     const nodes = root.findAll(cfg)
     if (nodes.length) {
       const pos = nodes[0].range().start
-      return { path, line: pos.line + 1, column: pos.column + 1, text: nodes[0].text().split('\n')[0].trim() }
+      return {
+        path,
+        line: pos.line + 1,
+        column: pos.column + 1,
+        text: nodes[0].text().split('\n')[0].trim(),
+        full: nodes[0].text(),
+      }
     }
   }
   return null

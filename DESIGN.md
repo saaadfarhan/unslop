@@ -67,6 +67,43 @@ oracles — which is exactly "as general as this repository allows."
 Metavariable tokens are used at most once, so there are no accidental equality
 constraints. (ast-grep treats a repeated `$X` as "same text", which would be wrong here.)
 
+### 3b. Relational synthesis
+
+A flat pattern is a single AST node. Some fixes remove a *container* whose identity is
+the relationship between two nodes: "this effect writes state", "this effect resets a
+value that its dependency array also names". Once the flat ladder is rejected — either
+the structural fixture stops firing, or every widening hits a HEAD counterexample — and
+the removed node takes a callback (`useEffect(...)`, `useMemo(...)`, or any call with an
+arrow/function argument), the search continues over rule trees with the same objective.
+
+The candidate order is fixed and bottom-up:
+
+1. **Coupled.** If the removed effect has exactly one dependency and the inner witness
+   passes that dependency to a setter, bind both with `all`:
+   `useEffect($CB, [$DEP])` + `has: $SETTER($DEP)`. This is the only rung that can tell
+   `setValue(count)` / `[count]` apart from an unrelated setter call.
+2. **Contained.** `useEffect($$$ARGS)` + `has: { stopBy: end, kind: call_expression,
+   regex: ^set[A-Z]… }`. Broad on purpose; Oracle 3 is the pruning signal.
+3. **Scoped.** When a HEAD counterexample is a setter inside a nested callback
+   (`fetch(...).then(r => setData(r))`, a timer callback), add
+   `not: { inside: { kind: arrow_function, … } }`. The upward walk stops at the enclosing
+   effect, so only nested functions are exempt.
+4. **Literal witness.** `set[A-Z]` also matches `setInterval`/`setTimeout`. If a
+   legitimate top-level browser API poisons the generic rungs, keep the witness callee
+   literal (`setMounted($$$)`). This is narrower but still scoped to the container,
+   which is more precise than the flat fallback (`setMounted($ARG)` everywhere).
+
+Every rung is a real `ast-grep` rule object, so verification is unchanged: in-process
+`findAll` for oracles 1–3, then emitted YAML through the actual CLI for oracle 4. No
+alternatives are sampled and no model is involved; the counterexample decides.
+
+The four oracles are also stricter than v0.1's. The second bad fixture now renames
+identifiers *and* inserts a benign sibling into the callback body. A flat pattern that
+only matches when the anti-pattern is the sole statement fails that fixture, which is
+what pushes container-shaped fixes onto the relational ladder. The coupled rung adds a
+second good fixture with the same effect body but an empty dependency array, so the rule
+must depend on the `$DEP` binding rather than the setter call alone.
+
 ### 4. The four oracles
 
 | Oracle | Implementation | Failure means |
@@ -77,20 +114,29 @@ constraints. (ast-grep treats a repeated `$X` as "same text", which would be wro
 | engine agrees | emit YAML, load it through `ast-grep scan` in a throwaway config, run over 2 bad + 2 good fixtures | the model of the pattern differs from the engine |
 
 The fixture set is not decorative: the second bad fixture renames identifiers (except
-callees) so a pattern that memorised `inputRef` fails. That is what stops an
-`setTimeout($V1 => { inputRef.current?.focus() }, $ARG2)` "rule" from being saved.
+callees) and inserts a benign sibling into the callback body, so a pattern that
+memorised `inputRef` or the exact statement order fails. That is what stops an
+`setTimeout($V1 => { inputRef.current?.focus() }, $ARG2)` "rule" from being saved, and
+what makes the relational ladder reachable at all.
 
 ### 5. Refusing
 
-If the only pattern that matches the bug is overfitted, and the reason is that the same
-anti-pattern still exists elsewhere at HEAD, the CLI says so and points at the location:
+Two refusals are possible, and they mean different things:
+
+- the raw removed code still exists at `HEAD` — the fix is not in the working tree:
 
 ```
-error: cannot generalise: the anti-pattern still exists at HEAD (src/Retry.tsx:2).
-       Fix the remaining instance(s) first.
+error: the anti-pattern still exists at HEAD (src/Retry.tsx:2) — this commit's fix is not in the working tree
 ```
 
-That is the correct answer. A rule learned while the repo is inconsistent is either too
+- every flat and relational candidate was rejected — the only patterns that fit are too
+  narrow or too noisy:
+
+```
+error: no relational candidate held: matches existing code at HEAD (src/Feed.tsx:12)
+```
+
+Both are the correct answer. A rule learned while the repo is inconsistent is either too
 narrow to matter or too broad to keep. Refusal is a feature of the loop, not an error.
 
 ## Messages are prompt fragments
@@ -122,13 +168,13 @@ trustworthy: it is code that already exists in the repo, in a commit a human wro
 
 ## Roadmap that the current design leaves open
 
-1. **Relational patterns.** Emit `all: [{pattern}, {inside}, {has}]` for shapes like
-   "useEffect whose entire body is `setState(...)`". The ladder already knows which
-   subtree was the bug; the missing piece is a template library for effect-shaped rules.
-2. **Repo-wide positive corpus.** Run the candidate over the parent tree (not just the
+1. **Repo-wide positive corpus.** Run the candidate over the parent tree (not just the
    touched file) to learn rules from big refactors, and to score coverage.
-3. **Rule regression mode.** `unslop check --ledger` re-runs every learned rule against
+2. **Rule regression mode.** `unslop check --ledger` re-runs every learned rule against
    the commit it came from; if a refactor stops it firing, the rule has rotted.
+3. **Block-shaped containers.** The relational ladder currently anchors on calls that
+   take callbacks. Extend the same candidate generator to `try`/`for`/bare blocks and
+   event-handler assignments.
 4. **LLM prose, constrained.** Keep pattern synthesis deterministic; let a model write
    the `--why` sentence and choose a human id, then validate that the id is a slug and
    the message contains no metavariables.

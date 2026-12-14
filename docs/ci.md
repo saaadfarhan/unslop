@@ -69,10 +69,12 @@ is the portable version).
 
 A learned rule is a behaviour change for every future commit, so review it like code:
 
-1. **The pattern.** Does it describe the bug, or a coincidence? (Metavariables as `…` in
-   the message make this readable at a glance.)
-2. **The fixtures.** Two bad files that fire, two good files that stay quiet. If the
-   "bad" fixtures look nothing like the real code, the pattern is overfitted.
+1. **The rule.** Does it describe the bug, or a coincidence? A flat rule is one pattern;
+   a relational rule is an `all`/`has`/`not` tree. (Metavariables as `…` in the message
+   make the shape readable at a glance.)
+2. **The fixtures.** Two bad files that fire, two good files that stay quiet, including a
+   renamed variant and a structural near-miss. If the "bad" fixtures look nothing like
+   the real code, the pattern is overfitted.
 3. **The message.** Is the replacement actually what you want people to write? The text is
    taken from the commit body, so a lazy commit message becomes a lazy guardrail.
 4. **The blast radius.** The rule had zero hits at learn time. If it starts firing on

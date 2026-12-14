@@ -1,11 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Lang, SgNode } from '@ast-grep/napi'
+import type { Lang, NapiConfig, SgNode } from '@ast-grep/napi'
 import { commitInfo, diffOf, fileAt, isRepo, parentOf, resolveCommit, type CommitInfo } from './git.ts'
 import { langFor, parseDiff, type ChangeBlock } from './diff.ts'
 import { asPatternNode, kindOf, parseSafe, renameIdentifiers, smallestCovering, walk, withoutNode } from './nodes.ts'
-import { compile, countMatches, firstHit, loadCorpus, type Fixtures, type Source } from './verify.ts'
+import { compile, countMatches, firstHit, loadCorpus, type Fixtures, type Hit, type Source } from './verify.ts'
 import { candidatePatterns } from './patterns.ts'
+import { addBenignSibling, isRelationalSite, relationalCandidates, type RuleTree } from './relational.ts'
 import { buildRule, deriveId, type BuiltRule } from './rule.ts'
 import { readLedger, saveFixtures, saveRule, writeLedger, type LedgerEntry } from './store.ts'
 import { verifyEmittedRule } from './linter.ts'
@@ -177,6 +178,25 @@ function unwrapExpression(node: SgNode): SgNode {
   return cur
 }
 
+interface Synthesis {
+  pattern: string
+  display: string
+  ruleTree?: RuleTree
+  fixtures: Fixtures
+  hitsAtParent: number
+  candidatesTried: number
+  abstracted: string[]
+  idBase?: string
+}
+
+/**
+ * Pick a ladder for the site. The flat ladder always runs first: a single-node
+ * pattern that survives all four oracles is simpler and more portable than a
+ * relational rule. Relational synthesis is only attempted when the removed node
+ * can actually contain another anti-pattern and the flat ladder refused it —
+ * either too narrow (the renamed fixture stopped firing) or too broad (HEAD
+ * counterexamples rejected every widening).
+ */
 function synthesize(
   opts: LearnOptions,
   info: CommitInfo,
@@ -185,8 +205,31 @@ function synthesize(
   corpusCache: Map<Lang, Source[]>,
   verbose: boolean,
 ): LearnedRule {
+  const relational = isRelationalSite(site.badNode)
+  let synthesis: Synthesis
+  try {
+    synthesis = synthesizeFlat(opts, site, corpusCache, verbose)
+  } catch (error) {
+    if (!relational) throw error
+    const reason = error instanceof Error ? error.message : String(error)
+    // A fix that is not in the working tree cannot be turned into any rule; the
+    // flat ladder's diagnosis is more useful than four relational retries.
+    if (/still exists at HEAD/.test(reason)) throw error
+    if (verbose) console.log(ui.dim(`  flat ladder rejected (${oneLine(reason)}); trying relational candidates`))
+    synthesis = synthesizeRelational(opts, site, corpusCache, verbose)
+  }
+  return persist(opts, info, parent, site, synthesis)
+}
+
+/** v0.1 flat ladder: one string pattern, verified against the four oracles. */
+function synthesizeFlat(
+  opts: LearnOptions,
+  site: Site,
+  corpusCache: Map<Lang, Source[]>,
+  verbose: boolean,
+): Synthesis {
   const { repo } = opts
-  const { lang, badNode, goodNode, block, oldRoot } = site
+  const { lang, badNode, goodNode, oldRoot } = site
 
   if (!corpusCache.has(lang)) {
     process.stdout.write(`${ui.bullet} Loading ${lang} corpus from working tree… `)
@@ -233,37 +276,17 @@ function synthesize(
   console.log(`${ui.bullet} Pattern: ${ui.bold(oneLine(result.pattern))}`)
 
   const keep = calleeNames(result.pattern)
+  const bad2 = addBenignSibling(lang, renameIdentifiers(lang, badNode.text(), 'Copy', keep))
   const fixtures: Fixtures = {
-    bad: unique([badNode.text(), renameIdentifiers(lang, badNode.text(), 'Copy', keep)]).slice(0, 2),
+    bad: unique([badNode.text(), bad2]).slice(0, 2),
     good: buildGood(lang, site, keep),
   }
-
-  const idBase = opts.id ?? deriveId(result.pattern, lang)
-  const ledger = readLedger(repo)
-  const id = uniqueId(idBase, result.pattern, ledger.rules)
   const hitsAtParent = countMatches(cfg, oldRoot)
 
-  const built: BuiltRule = buildRule({
-    id,
-    lang,
-    pattern: result.pattern,
-    commit: info,
-    file: block.path,
-    fixSnippet: site.fixSnippet,
-    why: opts.why ?? (info.body ? info.body.replace(/\s+/g, ' ') : undefined),
-    hitsAtParent,
-  })
-
-  const headHit = result.rejected.find((r) => r.why.startsWith('matches existing code at HEAD'))
   for (const bad of fixtures.bad) {
     if (!countMatches(cfg, parseSafe(lang, bad)!)) {
       throw new Error(
-        headHit
-          ? `cannot generalise: the anti-pattern still exists at HEAD ${headHit.why.replace(
-              'matches existing code at HEAD ',
-              '',
-            )}. Fix the remaining instance(s) first.`
-          : 'cannot generalise: the only pattern that fits this diff is overfitted to the exact identifiers',
+        'cannot generalise: the pattern only matches the removed statement layout, not the same anti-pattern with renamed identifiers or a benign sibling',
       )
     }
   }
@@ -271,50 +294,189 @@ function synthesize(
     if (countMatches(cfg, parseSafe(lang, good)!)) throw new Error('a good fixture is a false positive')
   }
 
-  const emitted = verifyEmittedRule(built.yaml, id, lang, fixtures)
+  return {
+    pattern: result.pattern,
+    display: '',
+    fixtures,
+    hitsAtParent,
+    candidatesTried: result.tried,
+    abstracted: result.abstracted,
+  }
+}
+
+/**
+ * v0.2 relational ladder. It runs the same oracles as the flat ladder, but the
+ * candidate is an ast-grep rule tree (`pattern` + `has`/`not`) rather than a
+ * string. Oracle 3 counterexamples are kept so the first good fixture can be a
+ * real legitimate effect from HEAD.
+ */
+function synthesizeRelational(
+  opts: LearnOptions,
+  site: Site,
+  corpusCache: Map<Lang, Source[]>,
+  verbose: boolean,
+): Synthesis {
+  const { repo } = opts
+  const { lang, badNode, goodNode, oldRoot } = site
+
+  if (!corpusCache.has(lang)) {
+    process.stdout.write(`${ui.bullet} Loading ${lang} corpus from working tree… `)
+    corpusCache.set(lang, loadCorpus(repo, lang))
+    console.log(ui.dim(`${corpusCache.get(lang)!.length} files`))
+  }
+  const corpus = corpusCache.get(lang)!
+
+  const candidates = relationalCandidates(badNode, lang)
+  if (!candidates.length) throw new Error('relational site produced no candidate rules')
+  console.log(`${ui.bullet} Trying ${candidates.length} relational candidate(s)…`)
+
+  let counterexample: Hit | null = null
+  const rejected: { display: string; why: string }[] = []
+
+  for (const [index, candidate] of candidates.entries()) {
+    const cfg = { rule: candidate.config.rule, constraints: candidate.config.constraints } as NapiConfig
+    const reject = (why: string) => {
+      rejected.push({ display: candidate.display, why })
+      if (verbose) console.log(ui.dim(`    ✗ ${candidate.display}  →  ${why}`))
+    }
+
+    if (!badNode.matches(cfg)) {
+      reject('does not match the original bug')
+      continue
+    }
+    if (goodNode && goodNode.matches(cfg)) {
+      reject('also matches the fix')
+      continue
+    }
+    const hit = firstHit(corpus, cfg)
+    if (hit) {
+      counterexample ??= hit
+      reject(`matches existing code at HEAD (${hit.path}:${hit.line})`)
+      continue
+    }
+    if (!countMatches(cfg, oldRoot)) {
+      reject('misses the buggy file')
+      continue
+    }
+
+    const keep = calleeNames(badNode.text())
+    const bad1 = badNode.text()
+    const bad2 = addBenignSibling(lang, renameIdentifiers(lang, bad1, 'Copy', keep))
+    const good1 = (site.fixSnippet ?? goodNode?.text() ?? withoutNode(oldRoot.text(), badNode)).trim()
+    const nearMiss = candidate.nearMiss?.trim()
+    const good2 = (counterexample?.full ?? nearMiss ?? (good1 ? renameIdentifiers(lang, good1, 'Copy', keep) : '')).trim()
+    const fixtures: Fixtures = {
+      bad: unique([bad1, bad2]).slice(0, 2),
+      good: unique([good1, good2].filter(Boolean)).slice(0, 2),
+    }
+
+    let fixtureError = ''
+    for (const bad of fixtures.bad) {
+      const root = parseSafe(lang, bad)
+      if (!root || !countMatches(cfg, root)) {
+        fixtureError = 'a bad fixture does not fire'
+        break
+      }
+    }
+    if (!fixtureError) {
+      for (const good of fixtures.good) {
+        const root = parseSafe(lang, good)
+        if (root && countMatches(cfg, root)) {
+          fixtureError = 'a good fixture is a false positive'
+          break
+        }
+      }
+    }
+    if (fixtureError) {
+      reject(fixtureError)
+      continue
+    }
+
+    console.log(`${ui.bullet} Pattern: ${ui.bold(candidate.display)}`)
+
+    return {
+      pattern: bad1,
+      display: candidate.display,
+      ruleTree: candidate.config,
+      fixtures,
+      hitsAtParent: countMatches(cfg, oldRoot),
+      candidatesTried: index + 1,
+      abstracted: candidate.abstracted,
+      idBase: candidate.idBase,
+    }
+  }
+
+  const last = rejected[rejected.length - 1]
+  throw new Error(`no relational candidate held${last ? `: ${last.why}` : ''}`)
+}
+
+/** Compute the id, validate the emitted YAML, and (unless dry-run) persist. */
+function persist(opts: LearnOptions, info: CommitInfo, parent: string, site: Site, synthesis: Synthesis): LearnedRule {
+  const { repo } = opts
+  const { lang, block } = site
+  const idBase = opts.id ?? synthesis.idBase ?? deriveId(synthesis.pattern, lang)
+  const ledger = readLedger(repo)
+  const id = uniqueId(idBase, synthesis.pattern, ledger.rules)
+
+  const built: BuiltRule = buildRule({
+    id,
+    lang,
+    pattern: synthesis.pattern,
+    ruleTree: synthesis.ruleTree,
+    display: synthesis.display || undefined,
+    commit: info,
+    file: block.path,
+    fixSnippet: site.fixSnippet,
+    why: opts.why ?? (info.body ? info.body.replace(/\s+/g, ' ') : undefined),
+    hitsAtParent: synthesis.hitsAtParent,
+  })
+
+  const emitted = verifyEmittedRule(built.yaml, id, lang, synthesis.fixtures)
   if (!emitted.ok) throw new Error(`emitted rule failed self-check: ${emitted.detail}`)
   console.log(
     `${ui.check(
-      `${fixtures.bad.length} bad fixture(s) fire, ${fixtures.good.length} good fixture(s) quiet, ` +
-        `${hitsAtParent} hit(s) at ${info.short}^, 0 hits at HEAD`,
+      `${synthesis.fixtures.bad.length} bad fixture(s) fire, ${synthesis.fixtures.good.length} good fixture(s) quiet, ` +
+        `${synthesis.hitsAtParent} hit(s) at ${info.short}^, 0 hits at HEAD`,
     )}`,
   )
+
+  const pattern = synthesis.display || synthesis.pattern
 
   if (opts.dryRun) {
     console.log(`\n${ui.bold('--- Rule (dry run, not saved) ---')}\n${built.yaml}`)
     return {
       id,
       file: block.path,
-      pattern: result.pattern,
+      pattern,
       message: built.message,
       yaml: built.yaml,
       lang,
       commit: info,
-      fixtures,
-      hitsAtParent,
-      candidatesTried: result.tried,
-      abstracted: result.abstracted,
+      fixtures: synthesis.fixtures,
+      hitsAtParent: synthesis.hitsAtParent,
+      candidatesTried: synthesis.candidatesTried,
+      abstracted: synthesis.abstracted,
       rulePath: null,
       fixtureDir: null,
     }
   }
 
   const rulePath = saveRule(repo, id, built.yaml)
-  const fixtureDir = saveFixtures(repo, id, lang, fixtures)
+  const fixtureDir = saveFixtures(repo, id, lang, synthesis.fixtures)
   const entry: LedgerEntry = {
     id,
-    pattern: result.pattern,
+    pattern,
     language: lang,
     file: block.path,
     commit: info.sha,
     short: info.short,
     subject: info.subject,
     learnedAt: new Date().toISOString(),
-    hitsAtParent,
+    hitsAtParent: synthesis.hitsAtParent,
   }
   const without = ledger.rules.filter((r) => r.id !== id)
   writeLedger(repo, { version: 1, rules: [...without, entry] })
-  writeFixtureManifest(fixtureDir, info, parent, block.path, result.pattern, hitsAtParent)
+  writeFixtureManifest(fixtureDir, info, parent, block.path, pattern, synthesis.hitsAtParent)
 
   console.log(`\n${ui.green('✅ Saved rule:')} ${rulePath.replace(`${repo}/`, '')}`)
   console.log(ui.dim(`   fixtures: ${fixtureDir.replace(`${repo}/`, '')}/`))
@@ -323,15 +485,15 @@ function synthesize(
   return {
     id,
     file: block.path,
-    pattern: result.pattern,
+    pattern,
     message: built.message,
     yaml: built.yaml,
     lang,
     commit: info,
-    fixtures,
-    hitsAtParent,
-    candidatesTried: result.tried,
-    abstracted: result.abstracted,
+    fixtures: synthesis.fixtures,
+    hitsAtParent: synthesis.hitsAtParent,
+    candidatesTried: synthesis.candidatesTried,
+    abstracted: synthesis.abstracted,
     rulePath,
     fixtureDir,
   }
