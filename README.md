@@ -73,7 +73,7 @@ shape an agent can act on without extra prompting.
 
 ## Demo
 
-![unslop: a flat pattern loses to HEAD, then relational synthesis lands on a scoped rule](./examples/relational.gif)
+<img src="./examples/relational.gif" width="620" alt="unslop: a flat pattern loses to HEAD, then relational synthesis lands on a scoped rule">
 
 A fix removes a top-level `setState` inside `useEffect`. The flat ladder's candidates
 either hit the legitimate async effect still at HEAD or overfit the statement order, so
@@ -87,16 +87,21 @@ generated relational demo repo. To re-record it, install `vhs` and `ttyd`
 
 ```bash
 pnpm demo:relational:record   # writes examples/relational.gif
+pnpm demo:relational:x        # writes examples/relational-x.mp4 (same tape, for X)
 pnpm demo:relational          # run the same story without recording
 ```
+
+Long annotations are condensed by [`examples/relational-fmt.sh`](./examples/relational-fmt.sh)
+so they fit the 60-column portrait; the unrecorded walkthrough shows the raw output.
 
 The original v0.1 walkthrough — learn two rules from two commits, then catch a
 reintroduced bug — is still at [`examples/demo.gif`](./examples/demo.gif), recorded from
 [`examples/demo.tape`](./examples/demo.tape) with `pnpm demo:record`.
 
-For social feeds the README GIF is too dense. `pnpm demo:x` records a 4:5 portrait cut
-(54 columns, 34 px type, one rule, ~18 s) to `examples/x-demo.mp4`. Upload the MP4
-directly to X — it re-encodes GIFs to video anyway, so a GIF is both blurrier and larger.
+For social feeds the image is already recorded 4:5 portrait at 1200×1500 with 30 px type,
+so it stays readable at X's ~600 px render width. The older v0.1 social cut remains at
+`examples/x-demo.mp4` (`pnpm demo:x`); upload MP4s directly to X — it re-encodes GIFs to
+video anyway, so a GIF is both blurrier and larger.
 
 ## Quickstart
 
@@ -123,7 +128,7 @@ unslop list                                # what has been learned, and from whe
 Or install the release tarball globally, without cloning:
 
 ```bash
-pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.2.0/unslop-0.2.0.tgz
+pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.2.1/unslop-0.2.1.tgz
 ```
 
 ## Features

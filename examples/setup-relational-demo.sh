@@ -35,4 +35,7 @@ A useEffect that copies props into state causes an extra render and a stale
 value when the prop changes. Read the prop during render instead.
 MSG
 
+# Formatting helper for the portrait recording, kept out of the demo history.
+install -m 755 "$ROOT/examples/relational-fmt.sh" "$DST/fmt"
+
 echo "relational demo repo ready at ${DST#"$ROOT"/} ($(git -C "$DST" rev-list --count HEAD) commits)"

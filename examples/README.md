@@ -99,8 +99,15 @@ deeper.
 
 ```bash
 pnpm demo:relational          # walk through it
-pnpm demo:relational:record   # writes examples/relational.gif (~14 s)
+pnpm demo:relational:record   # writes examples/relational.gif (~17 s)
 ```
+
+The recording is 1200×1500 (4:5) with 30 px type, because a wide 15 px terminal is
+illegible once X scales it to ~600 px. That leaves ~60 columns, so the recording pipes
+`explain`, `learn`, and `check` through [`relational-fmt.sh`](./relational-fmt.sh), which
+drops the diff summary and shortens annotations to fit. It never adds a line:
+`pnpm demo:relational` runs the same commands unfiltered. Stages clear between steps so
+each frame holds one idea.
 
 ## Recording it
 
@@ -123,8 +130,14 @@ formatting; a demo that doesn't match the binary is worse than no demo.
 
 ## Social cut
 
-[`x-demo.tape`](./x-demo.tape) is the version for X (or any feed that renders at
-~600 px wide): 1200×1500, 54 columns, 34 px type, one rule, ~18 seconds.
+The relational tape also records straight to MP4, which is what X wants:
+
+```bash
+pnpm demo:relational:x   # writes examples/relational-x.mp4
+```
+
+[`x-demo.tape`](./x-demo.tape) is the v0.1 social cut (1200×1500, 54 columns, 34 px type,
+one rule, ~18 seconds):
 
 ```bash
 pnpm demo:x   # writes examples/x-demo.mp4

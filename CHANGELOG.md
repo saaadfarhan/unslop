@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/) and releases are published from `v*` tags.
 
+## [0.2.1] - 2026-12-14
+
+### Changed
+
+- Re-recorded `examples/relational.gif` as a 4:5 portrait with 30 px type and condensed
+  annotations, so it stays legible at X's ~600 px render width. Adds
+  `examples/relational-fmt.sh`, a matching `examples/relational-x.mp4`, and the
+  `pnpm demo:relational:x` script.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added
@@ -57,5 +66,6 @@ First release.
   hypothetical code.
 - No `fix:` auto-rewrite is emitted; the replacement is carried in the message.
 
+[0.2.1]: https://github.com/saaadfarhan/unslop/releases/tag/v0.2.1
 [0.2.0]: https://github.com/saaadfarhan/unslop/releases/tag/v0.2.0
 [0.1.0]: https://github.com/saaadfarhan/unslop/releases/tag/v0.1.0
