@@ -94,7 +94,7 @@ Requires Node **>= 22.18** (runs TypeScript directly, no build step) and **pnpm*
 
 ```bash
 pnpm install
-pnpm test         # 10 tests, incl. an end-to-end learn on a throwaway git repo
+pnpm test         # 11 tests, incl. the CLI exit contract and an end-to-end learn
 ./unslop --help   # launcher that finds a local Node if `node` is not on PATH
 pnpm demo         # full story against a generated 3-commit repo
 ```
@@ -114,12 +114,93 @@ Or install the release tarball globally, without cloning:
 pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.1.0/unslop-0.1.0.tgz
 ```
 
-`unslop check` exits non-zero on findings, so it drops straight into CI or a pre-commit
-hook. Emitted rules are plain ast-grep YAML — they work without `unslop` installed:
+## Features
 
-```bash
-pnpm exec ast-grep scan --config .unslop/sgconfig.yml
+### Commands
+
+| Command | What it does |
+|---|---|
+| `unslop learn [ref]` | Learn one rule from a commit diff (default `HEAD`), verify it, write `.unslop/` |
+| `unslop explain [ref]` | Same pipeline; print the YAML and write nothing. `--verbose` shows rejected candidates |
+| `unslop check` | Run every learned rule through real `ast-grep`; exit `1` on findings |
+| `unslop check --at <ref>` | Run the rules against an older revision in a temp worktree; same exit contract |
+| `unslop list` | List learned rules with pattern, source commit, and commit subject |
+
+### Flags
+
+| Flag | Effect |
+|---|---|
+| `--repo <dir>` | Operate on another repository (default: cwd) |
+| `--id <slug>` | Override the generated rule id |
+| `--why "<text>"` | Override the rationale; otherwise the commit body is used |
+| `--max-blocks <n>` | How many diff sites to try (default 6) |
+| `--verbose` | Print each rejected pattern and the counterexample |
+| `--dry-run` | Compute and print the rule, save nothing |
+
+### Learning pipeline
+
+- Parses the unified diff and keeps **source changes only**; ignores tests, specs,
+  stories, snapshots, fixtures, lockfiles, changelogs, generated output,
+  `node_modules`, `dist`, `build`, `vendor`, `.next`, and `.git`.
+- Ignores hunks longer than 80 removed lines.
+- Picks self-contained AST nodes (calls, JSX, statements, declarations), best first.
+- Uses a **deterministic abstraction ladder** — masks payload subtrees but never the
+  callee; broader candidates are rejected until the saved pattern keeps the literal that
+  identifies the bug (e.g. the `0` in `setTimeout(..., 0)`).
+- Counterexample-guided: each candidate is checked against the bug, the fix, and the
+  repository before it is widened further.
+- Supports **TS, TSX/JSX, JS, CSS, HTML**.
+- One rule per commit; the first verifiable site wins. `--max-blocks` controls how many
+  sites are attempted.
+
+### The four oracles
+
+A rule is saved only if all four pass:
+
+1. **Matches the removed code** in the buggy parent.
+2. **Does not match the added code** — the fix itself must stay quiet.
+3. **Zero hits in the working tree** — the repo is the negative corpus, so a broad
+   pattern is rejected by legitimate code elsewhere.
+4. **The emitted YAML passes real `ast-grep`** over 2 bad + 2 good fixtures, including
+   identifier-renamed variants.
+
+If the same anti-pattern still exists at `HEAD`, or only an overfitted exact-identifier
+pattern survives, `unslop` refuses to save and points at the offending location.
+
+### What gets written
+
+```text
+.unslop/
+  sgconfig.yml
+  rules/<id>.yml                 # portable ast-grep YAML
+  fixtures/<id>/
+    bad-1.* bad-2.*              # must fire
+    good-1.* good-2.*            # must stay quiet
+    README.md                    # commit/file/pattern provenance
+  learned.json                   # ledger used by `list`
 ```
+
+The rule message is agent-facing: what is banned, why (commit body or `--why`), the
+**approved replacement** lifted from the fix diff, and a `note:` with the full SHA, hit
+count before the fix, and a `git show` reproduction command. No `fix:` field is emitted,
+and no source files are edited.
+
+### Composition and CI
+
+- Rules compound: every `learn` adds to `.unslop/`, and `check` runs the whole set.
+- `check` and `check --at` exit non-zero on findings, so they work in CI, pre-commit, or
+  an agent loop.
+- The emitted YAML runs without unslop:
+
+  ```bash
+  pnpm exec ast-grep scan --config .unslop/sgconfig.yml
+  ```
+
+### Runtime
+
+- Node **>= 22.18**, native TypeScript execution — no build step.
+- ast-grep ships as a dependency (`@ast-grep/cli` + `@ast-grep/napi`).
+- Install via `pnpm dlx unslop`, `pnpm link --global`, or the release tarball.
 
 ## How the pattern is synthesised
 
@@ -149,38 +230,6 @@ supply the rationale; without it the commit body is used. `deriveId()` generates
 kebab-case id deterministically (`--id` overrides it).
 
 Design notes and the reasoning behind each choice: [`DESIGN.md`](./DESIGN.md).
-
-## CLI
-
-```
-unslop learn [ref]           learn a rule from a commit (default: HEAD)
-unslop explain [ref]         dry run + rejected-candidate trace; writes nothing
-unslop check                 run learned rules over the repo (exit 1 on findings)
-unslop check --at <ref>      run learned rules over an older revision
-unslop list                  rules, their patterns, and their source commits
-```
-
-| flag | meaning |
-|------|---------|
-| `--repo <dir>` | repository to operate on (default: cwd) |
-| `--id <slug>` | override the generated rule id |
-| `--why "<text>"` | rationale injected into the error message |
-| `--max-blocks <n>` | how many diff sites to try (default 6) |
-| `--verbose` | show every rejected candidate and why it was rejected |
-| `--dry-run` | compute and print the rule, save nothing |
-
-## What gets written
-
-```
-.unslop/
-  sgconfig.yml                     # ruleDirs: [rules]
-  rules/no-set-timeout-zero.yml    # portable ast-grep rule
-  fixtures/no-set-timeout-zero/
-    bad-1.tsx  bad-2.tsx           # must fire
-    good-1.tsx good-2.tsx          # must stay quiet
-    README.md                      # provenance: commit, file, pre-fix hits
-  learned.json                     # ledger used by `list` (and future re-verification)
-```
 
 ## Limits (honest ones)
 
