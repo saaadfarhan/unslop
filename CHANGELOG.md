@@ -66,6 +66,6 @@ First release.
   hypothetical code.
 - No `fix:` auto-rewrite is emitted; the replacement is carried in the message.
 
-[0.2.1]: https://github.com/saaadfarhan/unslop/releases/tag/v0.2.1
-[0.2.0]: https://github.com/saaadfarhan/unslop/releases/tag/v0.2.0
-[0.1.0]: https://github.com/saaadfarhan/unslop/releases/tag/v0.1.0
+[0.2.1]: https://codeberg.org/saadfrhan/unslop/releases/tag/v0.2.1
+[0.2.0]: https://codeberg.org/saadfrhan/unslop/releases/tag/v0.2.0
+[0.1.0]: https://codeberg.org/saadfrhan/unslop/releases/tag/v0.1.0

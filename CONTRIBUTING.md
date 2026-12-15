@@ -92,9 +92,10 @@ Releases are tag-driven; `main` pushes run CI, `v*` tag pushes publish a release
    git push --follow-tags origin main
    ```
 
-3. `.github/workflows/release.yml` checks that the tag and `package.json` agree, runs the
-   tests, packs `unslop-<version>.tgz`, and publishes the GitHub release with the tarball
-   attached.
+3. `.forgejo/workflows/release.yml` checks that the tag and `package.json` agree, runs the
+   tests, packs `unslop-<version>.tgz`, and publishes a Codeberg release with the tarball
+   attached. The repository must have a `CODEBERG_TOKEN` Actions secret with permission
+   to create releases.
 
 A plain `git push` does **not** push tags; without `--follow-tags` (or
 `git push origin v0.1.0`) no release workflow runs. If you need to fix the author or move a

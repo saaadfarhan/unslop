@@ -15,7 +15,7 @@ The division of responsibility is the important part:
 Learning in CI would bake in whatever happened to be in the last commit. The commit is
 the input to a decision, not the decision itself.
 
-## GitHub Actions
+## Codeberg CI (Forgejo Actions)
 
 ```yaml
 name: guardrails
@@ -25,9 +25,9 @@ jobs:
   learned-rules:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4       # reads packageManager from package.json
-      - uses: actions/setup-node@v4
+      - uses: https://code.forgejo.org/actions/checkout@v4
+      - uses: https://github.com/pnpm/action-setup@v4       # reads packageManager from package.json
+      - uses: https://github.com/actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
