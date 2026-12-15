@@ -1,6 +1,6 @@
 # unslop
 
-[![Codeberg release](https://img.shields.io/gitea/v/release/saadfrhan/unslop?gitea_url=https%3A%2F%2Fcodeberg.org&sort=semver)](https://codeberg.org/saadfrhan/unslop/releases)
+[![Codeberg Release](https://img.shields.io/gitea/v/release/saadfrhan/unslop?gitea_url=https%3A%2F%2Fcodeberg.org)](https://codeberg.org/saadfrhan/unslop/releases)
 
 Source: [codeberg.org/saadfrhan/unslop](https://codeberg.org/saadfrhan/unslop)
 
