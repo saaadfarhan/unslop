@@ -38,19 +38,26 @@ jobs:
             echo "CODEBERG_TOKEN Actions secret is required"
             exit 1
           fi
-          curl --fail-with-body \
+
+          api_url="${GITHUB_SERVER_URL:-https://codeberg.org}/api/v1/repos/${GITHUB_REPOSITORY}/releases"
+          release_json="$(curl --silent \
             --header "Authorization: token $CODEBERG_TOKEN" \
-            --header "Content-Type: application/json" \
-            --data "{\"tag_name\":\"$GITHUB_REF_NAME\",\"name\":\"$GITHUB_REF_NAME\",\"body\":\"Release $GITHUB_REF_NAME\",\"draft\":false,\"prerelease\":false}" \
-            "${GITHUB_SERVER_URL:-https://codeberg.org}/api/v1/repos/${GITHUB_REPOSITORY}/releases"
-          release_id="$(curl --fail-with-body --silent \
-            --header "Authorization: token $CODEBERG_TOKEN" \
-            "${GITHUB_SERVER_URL:-https://codeberg.org}/api/v1/repos/${GITHUB_REPOSITORY}/releases/tags/$GITHUB_REF_NAME" \
-            | node -e 'let s=""; process.stdin.on("data", d => s += d).on("end", () => process.stdout.write(JSON.parse(s).id))')"
+            "$api_url/tags/$GITHUB_REF_NAME")"
+          release_id="$(printf '%s' "$release_json" | node -e 'let s=""; process.stdin.on("data", d => s += d).on("end", () => { const j = JSON.parse(s || "{}"); if (j.id) process.stdout.write(String(j.id)); })')"
+
+          if [ -z "$release_id" ]; then
+            release_id="$(curl --fail-with-body --silent \
+              --header "Authorization: token $CODEBERG_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data "{\"tag_name\":\"$GITHUB_REF_NAME\",\"name\":\"$GITHUB_REF_NAME\",\"body\":\"Release $GITHUB_REF_NAME\",\"draft\":false,\"prerelease\":false}" \
+              "$api_url" \
+              | node -e 'let s=""; process.stdin.on("data", d => s += d).on("end", () => process.stdout.write(String(JSON.parse(s).id)))')"
+          fi
+
           for file in dist/*.tgz; do
             curl --fail-with-body \
               --header "Authorization: token $CODEBERG_TOKEN" \
               --header "Content-Type: application/octet-stream" \
               --data-binary "@$file" \
-              "${GITHUB_SERVER_URL:-https://codeberg.org}/api/v1/repos/${GITHUB_REPOSITORY}/releases/$release_id/assets?name=$(basename "$file")"
+              "$api_url/$release_id/assets?name=$(basename "$file")"
           done
