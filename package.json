@@ -1,6 +1,6 @@
 {
   "name": "unslop",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Turn a bug-fix commit into a deterministic, agent-readable lint rule.",
   "type": "module",
   "bin": {
@@ -18,7 +18,8 @@
     "demo:x": "vhs examples/x-demo.tape",
     "demo:relational": "bash examples/relational.sh",
     "demo:relational:record": "vhs examples/relational.tape",
-    "demo:relational:x": "vhs examples/relational.tape -o examples/relational-x.mp4"
+    "demo:relational:x": "vhs examples/relational.tape -o examples/relational-x.mp4",
+    "oracles:record": "vhs examples/oracles.tape"
   },
   "keywords": [
     "lint",
