@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { sgconfig } from './linter.ts'
+import { sgconfig, fixtureExtension } from './linter.ts'
 
 export interface LedgerEntry {
   id: string
@@ -12,6 +12,8 @@ export interface LedgerEntry {
   subject: string
   learnedAt: string
   hitsAtParent: number
+  confidence?: 'low' | 'high'
+  corpusWarnings?: string[]
 }
 
 export interface Ledger {
@@ -58,7 +60,7 @@ export function saveRule(repo: string, id: string, yaml: string): string {
 }
 
 export function saveFixtures(repo: string, id: string, lang: string, fixtures: { bad: string[]; good: string[] }): string {
-  const ext = lang === 'Tsx' ? '.tsx' : lang === 'JavaScript' ? '.js' : lang === 'Css' ? '.css' : '.ts'
+  const ext = fixtureExtension(lang)
   const dir = join(unslopDir(repo), 'fixtures', id)
   mkdirSync(dir, { recursive: true })
   fixtures.bad.forEach((src, i) => writeFileSync(join(dir, `bad-${i + 1}${ext}`), `${src}\n`))

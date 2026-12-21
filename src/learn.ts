@@ -4,7 +4,7 @@ import type { Lang, NapiConfig, SgNode } from '@ast-grep/napi'
 import { commitInfo, diffOf, fileAt, isRepo, parentOf, resolveCommit, type CommitInfo } from './git.ts'
 import { langFor, parseDiff, type ChangeBlock } from './diff.ts'
 import { asPatternNode, kindOf, parseSafe, renameIdentifiers, smallestCovering, walk, withoutNode } from './nodes.ts'
-import { compile, countMatches, firstHit, loadCorpus, type Fixtures, type Hit, type Source } from './verify.ts'
+import { compile, countMatches, firstHit, loadCorpus, type Corpus, type Fixtures, type Hit } from './verify.ts'
 import { candidatePatterns } from './patterns.ts'
 import { addBenignSibling, isRelationalSite, relationalCandidates, type RuleTree } from './relational.ts'
 import { buildRule, deriveId, type BuiltRule } from './rule.ts'
@@ -34,6 +34,8 @@ export interface LearnedRule {
   hitsAtParent: number
   candidatesTried: number
   abstracted: string[]
+  confidence: 'low' | 'high'
+  corpusWarnings: string[]
   rulePath: string | null
   fixtureDir: string | null
 }
@@ -84,7 +86,7 @@ export function learn(opts: LearnOptions): LearnedRule {
     )
   }
 
-  const corpusCache = new Map<Lang, Source[]>()
+  const corpusCache = new Map<Lang, Corpus>()
   const errors: Error[] = []
 
   for (const site of sites.slice(0, opts.maxBlocks ?? 6)) {
@@ -103,7 +105,18 @@ export function learn(opts: LearnOptions): LearnedRule {
 }
 
 function collectSites(repo: string, info: CommitInfo, parent: string): Site[] {
-  const blocks = parseDiff(diffOf(repo, info)).filter((b) => b.removed.some((l) => l.trim()) && b.removed.length <= 80)
+  const blocks: ChangeBlock[] = []
+  for (const block of parseDiff(diffOf(repo, info))) {
+    if (block.removed.length > 80) {
+      console.log(
+        `${ui.bullet} ${ui.yellow('skipping')} ${block.path}:${block.oldStart} — hunk removes ` +
+          `${block.removed.length} lines (limit 80)`,
+      )
+      continue
+    }
+    if (!block.removed.some((l) => l.trim())) continue
+    blocks.push(block)
+  }
 
   const sites: Site[] = []
   for (const block of blocks) {
@@ -186,6 +199,7 @@ interface Synthesis {
   hitsAtParent: number
   candidatesTried: number
   abstracted: string[]
+  corpusWarnings: string[]
   idBase?: string
 }
 
@@ -202,13 +216,14 @@ function synthesize(
   info: CommitInfo,
   parent: string,
   site: Site,
-  corpusCache: Map<Lang, Source[]>,
+  corpusCache: Map<Lang, Corpus>,
   verbose: boolean,
 ): LearnedRule {
   const relational = isRelationalSite(site.badNode)
+  const corpusRev = 'HEAD'
   let synthesis: Synthesis
   try {
-    synthesis = synthesizeFlat(opts, site, corpusCache, verbose)
+    synthesis = synthesizeFlat(opts, corpusRev, site, corpusCache, verbose)
   } catch (error) {
     if (!relational) throw error
     const reason = error instanceof Error ? error.message : String(error)
@@ -216,7 +231,7 @@ function synthesize(
     // flat ladder's diagnosis is more useful than four relational retries.
     if (/still exists at HEAD/.test(reason)) throw error
     if (verbose) console.log(ui.dim(`  flat ladder rejected (${oneLine(reason)}); trying relational candidates`))
-    synthesis = synthesizeRelational(opts, site, corpusCache, verbose)
+    synthesis = synthesizeRelational(opts, corpusRev, site, corpusCache, verbose)
   }
   return persist(opts, info, parent, site, synthesis)
 }
@@ -224,19 +239,24 @@ function synthesize(
 /** v0.1 flat ladder: one string pattern, verified against the four oracles. */
 function synthesizeFlat(
   opts: LearnOptions,
+  rev: string,
   site: Site,
-  corpusCache: Map<Lang, Source[]>,
+  corpusCache: Map<Lang, Corpus>,
   verbose: boolean,
 ): Synthesis {
   const { repo } = opts
   const { lang, badNode, goodNode, oldRoot } = site
 
   if (!corpusCache.has(lang)) {
-    process.stdout.write(`${ui.bullet} Loading ${lang} corpus from working tree… `)
-    corpusCache.set(lang, loadCorpus(repo, lang))
-    console.log(ui.dim(`${corpusCache.get(lang)!.length} files`))
+    process.stdout.write(`${ui.bullet} Loading ${lang} corpus at ${rev.slice(0, 7)}… `)
+    const loaded = loadCorpus(repo, lang, rev)
+    corpusCache.set(lang, loaded)
+    console.log(ui.dim(`${loaded.sources.length} files`))
+    for (const warning of loaded.warnings) console.log(`${ui.bullet} ${ui.yellow(`corpus warning: ${warning}`)}`)
   }
-  const corpus = corpusCache.get(lang)!
+  const loaded = corpusCache.get(lang)!
+  const corpus = loaded.sources
+  const corpusWarnings = loaded.warnings
 
   const baseCfg = compile(lang, badNode.text())
   if (!baseCfg) throw new Error('anti-pattern snippet does not compile as a pattern')
@@ -301,6 +321,7 @@ function synthesizeFlat(
     hitsAtParent,
     candidatesTried: result.tried,
     abstracted: result.abstracted,
+    corpusWarnings,
   }
 }
 
@@ -312,19 +333,24 @@ function synthesizeFlat(
  */
 function synthesizeRelational(
   opts: LearnOptions,
+  rev: string,
   site: Site,
-  corpusCache: Map<Lang, Source[]>,
+  corpusCache: Map<Lang, Corpus>,
   verbose: boolean,
 ): Synthesis {
   const { repo } = opts
   const { lang, badNode, goodNode, oldRoot } = site
 
   if (!corpusCache.has(lang)) {
-    process.stdout.write(`${ui.bullet} Loading ${lang} corpus from working tree… `)
-    corpusCache.set(lang, loadCorpus(repo, lang))
-    console.log(ui.dim(`${corpusCache.get(lang)!.length} files`))
+    process.stdout.write(`${ui.bullet} Loading ${lang} corpus at ${rev.slice(0, 7)}… `)
+    const loaded = loadCorpus(repo, lang, rev)
+    corpusCache.set(lang, loaded)
+    console.log(ui.dim(`${loaded.sources.length} files`))
+    for (const warning of loaded.warnings) console.log(`${ui.bullet} ${ui.yellow(`corpus warning: ${warning}`)}`)
   }
-  const corpus = corpusCache.get(lang)!
+  const loaded = corpusCache.get(lang)!
+  const corpus = loaded.sources
+  const corpusWarnings = loaded.warnings
 
   const candidates = relationalCandidates(badNode, lang)
   if (!candidates.length) throw new Error('relational site produced no candidate rules')
@@ -402,6 +428,7 @@ function synthesizeRelational(
       hitsAtParent: countMatches(cfg, oldRoot),
       candidatesTried: index + 1,
       abstracted: candidate.abstracted,
+      corpusWarnings,
       idBase: candidate.idBase,
     }
   }
@@ -417,6 +444,7 @@ function persist(opts: LearnOptions, info: CommitInfo, parent: string, site: Sit
   const idBase = opts.id ?? synthesis.idBase ?? deriveId(synthesis.pattern, lang)
   const ledger = readLedger(repo)
   const id = uniqueId(idBase, synthesis.pattern, ledger.rules)
+  const confidence = synthesis.corpusWarnings.length ? 'low' : 'high'
 
   const built: BuiltRule = buildRule({
     id,
@@ -429,6 +457,7 @@ function persist(opts: LearnOptions, info: CommitInfo, parent: string, site: Sit
     fixSnippet: site.fixSnippet,
     why: opts.why ?? (info.body ? info.body.replace(/\s+/g, ' ') : undefined),
     hitsAtParent: synthesis.hitsAtParent,
+    corpusWarnings: synthesis.corpusWarnings,
   })
 
   const emitted = verifyEmittedRule(built.yaml, id, lang, synthesis.fixtures)
@@ -439,6 +468,12 @@ function persist(opts: LearnOptions, info: CommitInfo, parent: string, site: Sit
         `${synthesis.hitsAtParent} hit(s) at ${info.short}^, 0 hits at HEAD`,
     )}`,
   )
+  if (confidence === 'low') {
+    console.log(
+      `${ui.bullet} ${ui.yellow('Low-confidence rule:')} negative corpus was incomplete; review before relying on it.`,
+    )
+    for (const warning of synthesis.corpusWarnings) console.log(ui.dim(`    ${warning}`))
+  }
 
   const pattern = synthesis.display || synthesis.pattern
 
@@ -456,6 +491,8 @@ function persist(opts: LearnOptions, info: CommitInfo, parent: string, site: Sit
       hitsAtParent: synthesis.hitsAtParent,
       candidatesTried: synthesis.candidatesTried,
       abstracted: synthesis.abstracted,
+      confidence,
+      corpusWarnings: synthesis.corpusWarnings,
       rulePath: null,
       fixtureDir: null,
     }
@@ -473,6 +510,8 @@ function persist(opts: LearnOptions, info: CommitInfo, parent: string, site: Sit
     subject: info.subject,
     learnedAt: new Date().toISOString(),
     hitsAtParent: synthesis.hitsAtParent,
+    confidence,
+    ...(synthesis.corpusWarnings.length ? { corpusWarnings: synthesis.corpusWarnings } : {}),
   }
   const without = ledger.rules.filter((r) => r.id !== id)
   writeLedger(repo, { version: 1, rules: [...without, entry] })
@@ -494,6 +533,8 @@ function persist(opts: LearnOptions, info: CommitInfo, parent: string, site: Sit
     hitsAtParent: synthesis.hitsAtParent,
     candidatesTried: synthesis.candidatesTried,
     abstracted: synthesis.abstracted,
+    confidence,
+    corpusWarnings: synthesis.corpusWarnings,
     rulePath,
     fixtureDir,
   }

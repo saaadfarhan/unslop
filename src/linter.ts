@@ -9,6 +9,8 @@ import type { Fixtures } from './verify.ts'
 const PROJECT_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export function astGrepBin(): string {
+  const override = process.env.UNSLOP_AST_GREP_BIN
+  if (override) return override
   const local = join(PROJECT_ROOT, 'node_modules', '.bin', 'ast-grep')
   return existsSync(local) ? local : 'ast-grep'
 }
@@ -22,40 +24,101 @@ export interface Finding {
   text: string
 }
 
-function scanRaw(cwd: string, config: string, target?: string): { findings: Finding[]; code: number; stderr: string } {
-  const args = ['scan', '--config', config, '--json', ...(target ? [target] : [])]
-  const res = spawnSync(astGrepBin(), args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 })
-  const stderr = res.stderr ?? ''
-  const out = (res.stdout ?? '').trim()
-  let findings: Finding[] = []
-  if (out) {
-    try {
-      const parsed = JSON.parse(out) as any[]
-      findings = parsed.map((f) => ({
-        file: f.file,
-        line: (f.range?.start?.line ?? 0) + 1,
-        column: (f.range?.start?.column ?? 0) + 1,
-        ruleId: f.ruleId ?? 'unknown',
-        message: f.message ?? '',
-        text: (f.text ?? '').split('\n')[0],
-      }))
-    } catch {
-      // ast-grep sometimes emits one JSON object per line
-      findings = out
-        .split('\n')
-        .filter((line) => line.startsWith('{'))
-        .map((line) => JSON.parse(line))
-        .map((f) => ({
-          file: f.file,
-          line: (f.range?.start?.line ?? 0) + 1,
-          column: (f.range?.start?.column ?? 0) + 1,
-          ruleId: f.ruleId ?? 'unknown',
-          message: f.message ?? '',
-          text: (f.text ?? '').split('\n')[0],
-        }))
+export interface ScanResult {
+  findings: Finding[]
+  code: number | null
+  stderr: string
+  error: string | null
+}
+
+function toFinding(f: any): Finding {
+  if (!f || typeof f !== 'object' || typeof f.file !== 'string') {
+    throw new Error('malformed ast-grep finding')
+  }
+  return {
+    file: f.file,
+    line: (f.range?.start?.line ?? 0) + 1,
+    column: (f.range?.start?.column ?? 0) + 1,
+    ruleId: f.ruleId ?? 'unknown',
+    message: f.message ?? '',
+    text: (f.text ?? '').split('\n')[0],
+  }
+}
+
+function parseFindings(output: string): { findings: Finding[]; error: string | null } {
+  const out = output.trim()
+  if (!out) return { findings: [], error: null }
+  try {
+    const parsed = JSON.parse(out)
+    if (!Array.isArray(parsed)) throw new Error('expected a JSON array')
+    return { findings: parsed.map(toFinding), error: null }
+  } catch (arrayError) {
+    // ast-grep sometimes emits one JSON object per line.
+    const lines = out
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+    if (lines.length > 0 && lines.every((line) => line.startsWith('{'))) {
+      try {
+        return { findings: lines.map((line) => toFinding(JSON.parse(line))), error: null }
+      } catch (lineError) {
+        return {
+          findings: [],
+          error: lineError instanceof Error ? lineError.message : String(lineError),
+        }
+      }
+    }
+    return {
+      findings: [],
+      error: arrayError instanceof Error ? arrayError.message : String(arrayError),
     }
   }
-  return { findings, code: res.status ?? 0, stderr }
+}
+
+function scanRaw(cwd: string, config: string, target?: string): ScanResult {
+  const args = ['scan', '--config', config, '--json', ...(target ? [target] : [])]
+  const res = spawnSync(astGrepBin(), args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 })
+  const stderr = typeof res.stderr === 'string' ? res.stderr : ''
+  if (res.error) {
+    return {
+      findings: [],
+      code: res.status ?? null,
+      stderr,
+      error: `failed to run ast-grep: ${res.error.message}`,
+    }
+  }
+  if (res.signal) {
+    return {
+      findings: [],
+      code: res.status ?? null,
+      stderr,
+      error: `ast-grep terminated by signal ${res.signal}`,
+    }
+  }
+  const parsed = parseFindings(res.stdout ?? '')
+  if (parsed.error) {
+    return {
+      findings: [],
+      code: res.status ?? null,
+      stderr,
+      error: `failed to parse ast-grep output: ${parsed.error}`,
+    }
+  }
+  const code = res.status ?? null
+  // ast-grep exits 1 when error-severity diagnostics are found; that is a valid scan.
+  const findingsExit =
+    code === 1 &&
+    (parsed.findings.length > 0 || /Scan succeeded and found error level diagnostics/i.test(stderr))
+  if (code !== 0 && !findingsExit) {
+    const detail = stderr.trim() || 'no stderr output'
+    return {
+      findings: parsed.findings,
+      code,
+      stderr,
+      error: `ast-grep scan failed (exit ${code ?? 'null'}): ${detail}`,
+    }
+  }
+  return { findings: parsed.findings, code: code ?? 0, stderr, error: null }
 }
 
 export function configPath(repo: string): string {
@@ -63,7 +126,9 @@ export function configPath(repo: string): string {
 }
 
 export function scanRepo(repo: string, target?: string): Finding[] {
-  return scanRaw(repo, configPath(repo), target).findings
+  const result = scanRaw(repo, configPath(repo), target)
+  if (result.error) throw new Error(result.error)
+  return result.findings
 }
 
 export function sgconfig(): string {
@@ -76,6 +141,10 @@ const EXT: Partial<Record<Lang, string>> = {
   JavaScript: '.js',
   Css: '.css',
   Html: '.html',
+}
+
+export function fixtureExtension(lang: string): string {
+  return EXT[lang as Lang] ?? '.ts'
 }
 
 /**
@@ -95,7 +164,7 @@ export function verifyEmittedRule(
     mkdirSync(join(dir, 'fixtures'), { recursive: true })
     writeFileSync(join(dir, 'sgconfig.yml'), sgconfig())
     writeFileSync(join(dir, 'rules', `${id}.yml`), yaml)
-    const ext = EXT[lang] ?? '.tsx'
+    const ext = fixtureExtension(lang)
 
     const files: { path: string; expect: boolean }[] = []
     fixtures.bad.forEach((src, i) => {
@@ -109,13 +178,16 @@ export function verifyEmittedRule(
       files.push({ path, expect: false })
     })
 
-    const { findings, stderr } = scanRaw(dir, join(dir, 'sgconfig.yml'), join(dir, 'fixtures'))
-    if (stderr.includes('Error') && findings.length === 0) return { ok: false, detail: stderr.trim() }
+    const scan = scanRaw(dir, join(dir, 'sgconfig.yml'), join(dir, 'fixtures'))
+    if (scan.error) return { ok: false, detail: scan.error }
+    const findings = scan.findings
+    const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p
 
     for (const file of files) {
-      const hits = findings.filter((f) => f.ruleId === id && f.file.endsWith(file.path.split('/').pop()!))
-      if (file.expect && hits.length === 0) return { ok: false, detail: `emitted rule missed ${file.path.split('/').pop()}` }
-      if (!file.expect && hits.length > 0) return { ok: false, detail: `emitted rule false-positived on ${file.path.split('/').pop()}` }
+      const name = baseName(file.path)
+      const hits = findings.filter((f) => f.ruleId === id && baseName(f.file) === name)
+      if (file.expect && hits.length === 0) return { ok: false, detail: `emitted rule missed ${name}` }
+      if (!file.expect && hits.length > 0) return { ok: false, detail: `emitted rule false-positived on ${name}` }
     }
     return { ok: true, detail: `${files.length} fixtures` }
   } finally {

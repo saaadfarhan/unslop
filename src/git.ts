@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { Buffer } from 'node:buffer'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -62,6 +63,89 @@ export function fileAt(repo: string, rev: string, path: string): string | null {
 
 export function trackedFiles(repo: string): string[] {
   return run(repo, ['ls-files', '-z']).split('\u0000').filter(Boolean)
+}
+
+export function trackedFilesAt(repo: string, rev: string): string[] {
+  return run(repo, ['ls-tree', '-r', '-z', '--name-only', rev]).split('\u0000').filter(Boolean)
+}
+
+export interface PinnedFiles {
+  files: Map<string, string>
+  skippedLarge: number
+  unreadable: number
+}
+
+/**
+ * Read many files from one pinned revision with two batched git calls rather
+ * than one `git show` subprocess per file. Files above `maxBytes` are not
+ * fetched at all, so the byte cap also bounds memory use.
+ */
+export function pinnedFilesAt(
+  repo: string,
+  rev: string,
+  paths: string[],
+  maxBytes: number,
+): PinnedFiles {
+  const result: PinnedFiles = { files: new Map(), skippedLarge: 0, unreadable: 0 }
+  const readablePaths = paths.filter((path) => !path.includes('\n') && !path.includes('\r'))
+  result.unreadable += paths.length - readablePaths.length
+  if (!readablePaths.length) return result
+
+  const specs = readablePaths.map((path) => `${rev}:${path}`)
+  const checked = execFileSync('git', ['-C', repo, 'cat-file', '--batch-check'], {
+    input: `${specs.join('\n')}\n`,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  const checkLines = checked.split('\n')
+  const fetchPaths: string[] = []
+  const fetchSpecs: string[] = []
+  for (let i = 0; i < readablePaths.length; i++) {
+    const parts = (checkLines[i] ?? '').split(' ')
+    const type = parts[parts.length - 2]
+    const sizeText = parts[parts.length - 1] ?? ''
+    if (type !== 'blob' || !/^\d+$/.test(sizeText)) {
+      result.unreadable++
+      continue
+    }
+    if (Number(sizeText) > maxBytes) {
+      result.skippedLarge++
+      continue
+    }
+    fetchPaths.push(readablePaths[i])
+    fetchSpecs.push(specs[i])
+  }
+  if (!fetchSpecs.length) return result
+
+  const out = execFileSync('git', ['-C', repo, 'cat-file', '--batch'], {
+    input: `${fetchSpecs.join('\n')}\n`,
+    maxBuffer: 1 << 29,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }) as Buffer
+  let offset = 0
+  const readLine = (): string => {
+    const newline = out.indexOf(0x0a, offset)
+    const end = newline === -1 ? out.length : newline
+    const line = out.subarray(offset, end).toString('utf8')
+    offset = newline === -1 ? out.length : newline + 1
+    return line
+  }
+  for (let i = 0; i < fetchPaths.length; i++) {
+    const path = fetchPaths[i]
+    const header = readLine()
+    const parts = header.split(' ')
+    const type = parts[parts.length - 2]
+    const size = Number(parts[parts.length - 1] ?? '')
+    if (type !== 'blob' || !Number.isFinite(size) || size < 0 || offset + size > out.length) {
+      result.unreadable += fetchPaths.length - i
+      break
+    }
+    result.files.set(path, out.subarray(offset, offset + size).toString('utf8'))
+    offset += size
+    if (out[offset] === 0x0a) offset++
+  }
+  return result
 }
 
 export function diffOf(repo: string, info: CommitInfo): string {

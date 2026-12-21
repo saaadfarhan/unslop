@@ -106,3 +106,106 @@ test('a commit without learnable source changes is rejected', () => {
     log.restore()
   }
 })
+
+test('oversized removed hunks are diagnosed instead of silently dropped', () => {
+  const lines = Array.from({ length: 90 }, (_, i) => `const v${i} = ${i}`).join('\n')
+  const repo = makeRepo({ 'src/big.ts': `${lines}\n` })
+  write(repo, { 'src/big.ts': '' })
+  commitAll(repo, 'refactor: delete a large block')
+  const log = capture()
+  try {
+    assert.throws(() => learn({ repo, ref: 'HEAD' }), /no learnable source change/)
+  } finally {
+    log.restore()
+  }
+  assert.match(log.lines.join('\n'), /skipping src\/big\.ts:1 .*limit 80/)
+})
+
+test('corpus byte truncation marks the learned rule low-confidence', () => {
+  const repo = makeRepo({
+    'src/Modal.tsx': BAD,
+    'src/useDebounced.ts': DECOY,
+    'src/Huge.tsx': '// padding\n'.repeat(60000),
+  })
+  write(repo, { 'src/Modal.tsx': FIXED })
+  commitAll(repo, 'fix: remove setTimeout race when focusing')
+
+  const log = capture()
+  let learned
+  try {
+    learned = learn({ repo, ref: 'HEAD' })
+  } finally {
+    log.restore()
+  }
+
+  assert.equal(learned.confidence, 'low')
+  assert.ok(learned.corpusWarnings.some((w) => w.includes('larger than')))
+  assert.match(learned.yaml, /^severity: warning$/m)
+  assert.match(learned.yaml, /Confidence: low/)
+  assert.match(log.lines.join('\n'), /Low-confidence rule/)
+
+  const ledger = JSON.parse(readFileSync(join(repo, '.unslop', 'learned.json'), 'utf8'))
+  const entry = ledger.rules.find((r: { id: string }) => r.id === learned.id)
+  assert.equal(entry.confidence, 'low')
+  assert.ok(entry.corpusWarnings.some((w: string) => w.includes('larger than')))
+})
+
+test('corpus parse failures mark the learned rule low-confidence', () => {
+  const repo = makeRepo({
+    'src/Modal.tsx': BAD,
+    'src/useDebounced.ts': DECOY,
+    'src/Invalid.tsx': 'export const x = ;',
+  })
+  write(repo, { 'src/Modal.tsx': FIXED })
+  commitAll(repo, 'fix: remove setTimeout race when focusing')
+
+  const log = capture()
+  let learned
+  try {
+    learned = learn({ repo, ref: 'HEAD' })
+  } finally {
+    log.restore()
+  }
+
+  assert.equal(learned.confidence, 'low')
+  assert.ok(learned.corpusWarnings.some((warning) => warning.includes('failed to parse')))
+  assert.match(learned.yaml, /^severity: warning$/m)
+  assert.match(learned.yaml, /Confidence: low/)
+  assert.match(log.lines.join('\n'), /Low-confidence rule/)
+
+  const ledger = JSON.parse(readFileSync(join(repo, '.unslop', 'learned.json'), 'utf8'))
+  const entry = ledger.rules.find((r: { id: string }) => r.id === learned.id)
+  assert.equal(entry.confidence, 'low')
+  assert.ok(entry.corpusWarnings.some((warning: string) => warning.includes('failed to parse')))
+})
+
+test('MAX_FILES truncation marks the learned rule low-confidence', () => {
+  const files = Object.fromEntries(
+    Array.from({ length: 2001 }, (_, index) => [`src/file-${String(index).padStart(4, '0')}.tsx`, 'export const value = 1\n']),
+  )
+  files['src/Modal.tsx'] = BAD
+  files['src/useDebounced.ts'] = DECOY
+  const repo = makeRepo(files)
+  write(repo, { 'src/Modal.tsx': FIXED })
+  commitAll(repo, 'fix: remove setTimeout race when focusing')
+
+  const log = capture()
+  let learned
+  try {
+    learned = learn({ repo, ref: 'HEAD' })
+  } finally {
+    log.restore()
+  }
+
+  assert.equal(learned.confidence, 'low')
+  assert.ok(learned.corpusWarnings.some((warning) => warning.includes('corpus truncated at 2000 of')))
+  assert.match(learned.yaml, /^severity: warning$/m)
+  assert.match(learned.yaml, /corpus truncated at 2000 of/)
+  assert.match(log.lines.join('\n'), /corpus warning: corpus truncated at 2000 of/)
+  assert.match(log.lines.join('\n'), /Low-confidence rule/)
+
+  const ledger = JSON.parse(readFileSync(join(repo, '.unslop', 'learned.json'), 'utf8'))
+  const entry = ledger.rules.find((r: { id: string }) => r.id === learned.id)
+  assert.equal(entry.confidence, 'low')
+  assert.ok(entry.corpusWarnings.some((warning: string) => warning.includes('corpus truncated at 2000 of')))
+})

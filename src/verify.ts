@@ -1,9 +1,7 @@
 import { pattern, type Lang, type NapiConfig, type SgNode } from '@ast-grep/napi'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { trackedFiles } from './git.ts'
-import { langFor } from './diff.ts'
-import { parseSafe, renameIdentifiers } from './nodes.ts'
+import { pinnedFilesAt, trackedFilesAt } from './git.ts'
+import { isLearnable, langFor } from './diff.ts'
+import { kindOf, parseSafe, renameIdentifiers } from './nodes.ts'
 
 export interface Hit {
   path: string
@@ -38,28 +36,66 @@ export interface Source {
   root: SgNode
 }
 
+export interface Corpus {
+  sources: Source[]
+  warnings: string[]
+}
+
 /**
- * Every file of the target language in the working tree. This is the rule's
- * negative corpus: the fixed repo must produce zero hits, so any candidate
- * that still matches untouched code is too broad and gets rejected.
+ * Every learnable file of the target language at a pinned revision. This is the
+ * rule's negative corpus: the fixed tree must produce zero hits, so any
+ * candidate that still matches untouched code is too broad and gets rejected.
  */
-export function loadCorpus(repo: string, lang: Lang): Source[] {
-  const out: Source[] = []
-  for (const path of trackedFiles(repo)) {
-    if (out.length >= MAX_FILES) break
-    if (path.startsWith('.unslop/')) continue
-    if (langFor(path) !== lang) continue
-    let text: string
-    try {
-      text = readFileSync(join(repo, path), 'utf8')
-    } catch {
-      continue
-    }
-    if (text.length > MAX_BYTES) continue
-    const root = parseSafe(lang, text)
-    if (root) out.push({ path, root })
+export function loadCorpus(repo: string, lang: Lang, rev = 'HEAD'): Corpus {
+  const candidates = trackedFilesAt(repo, rev).filter(
+    (path) => !path.startsWith('.unslop/') && isLearnable(path) && langFor(path) === lang,
+  )
+  const warnings: string[] = []
+  if (candidates.length > MAX_FILES) {
+    warnings.push(
+      `corpus truncated at ${MAX_FILES} of ${candidates.length} ${lang} files (MAX_FILES=${MAX_FILES})`,
+    )
   }
-  return out
+  const slice = candidates.slice(0, MAX_FILES)
+  let read
+  try {
+    read = pinnedFilesAt(repo, rev, slice, MAX_BYTES)
+  } catch (error) {
+    warnings.push(
+      `corpus read failed at ${rev}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return { sources: [], warnings }
+  }
+  if (read.skippedLarge > 0) {
+    warnings.push(
+      `corpus skipped ${read.skippedLarge} ${lang} file(s) larger than ${MAX_BYTES} bytes (MAX_BYTES=${MAX_BYTES})`,
+    )
+  }
+  if (read.unreadable > 0) {
+    warnings.push(`corpus skipped ${read.unreadable} unreadable file(s) at ${rev}`)
+  }
+  const out: Source[] = []
+  let parseFailures = 0
+  for (const path of slice) {
+    if (!read.files.has(path)) continue
+    const root = parseSafe(lang, read.files.get(path)!)
+    if (root && !containsErrorNode(root)) out.push({ path, root })
+    else parseFailures++
+  }
+  if (parseFailures > 0) {
+    warnings.push(`corpus skipped ${parseFailures} ${lang} file(s) that failed to parse at ${rev}`)
+  }
+  return { sources: out, warnings }
+}
+
+function containsErrorNode(root: SgNode): boolean {
+  let found = false
+  const visit = (node: SgNode) => {
+    if (kindOf(node) === 'ERROR') found = true
+    if (!found) node.children().forEach(visit)
+  }
+  visit(root)
+  return found
 }
 
 export function findIn(sources: Source[], cfg: NapiConfig): Hit[] {

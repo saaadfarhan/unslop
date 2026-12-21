@@ -9,24 +9,7 @@ Source: [codeberg.org/saadfrhan/unslop](https://codeberg.org/saadfrhan/unslop)
 Every rule must survive four oracles. The fixed tree is the negative corpus, so a lazy
 pattern that also matches legitimate code never reaches disk:
 
-```text
-fix commit 2993044
-  - setTimeout(() => input.focus(), 0)
-  + if (open) inputRef.current?.focus()
-
-candidate  setTimeout($$$ARGS, $ARG2)
-  ├─ ① matches the removed code .................. ✔
-  ├─ ② does not match the fix .................... ✔
-  ├─ ③ zero hits in the working tree ............. ✘
-  │    negative corpus: useDebounced.ts:8
-  │      setTimeout(..., delay)  ← a legitimate debounce
-  │      the pattern is too broad
-  └─ ④ real ast-grep over fixtures ............... not reached
-
-tighten    setTimeout($$$ARGS, 0)
-  ├─ ① ✔    ② ✔    ③ ✔    ④ ✔
-  └─ ✅ .unslop/rules/no-set-timeout-zero.yml
-```
+<img src="./examples/oracles.png" width="760" alt="The four-oracle diagram: candidate setTimeout($$$ARGS, $ARG2) fails oracle 3 on a legitimate debounce; tightened setTimeout($$$ARGS, 0) passes all four and is saved.">
 
 Oracle ③ is the one that matters: the repo is a free negative corpus. A broad
 `setTimeout($$$ARGS)` is rejected by a legitimate debounce elsewhere, forcing the
@@ -50,7 +33,7 @@ $ pnpm dlx unslop learn 2993044
 
 🔍 Analyzing commit 2993044 ("fix: remove setTimeout race when focusing the modal")
 · src/components/Modal.tsx:13  -4 +1  call_expression
-· Loading Tsx corpus from working tree… 12 files
+· Loading Tsx corpus at HEAD… 12 files
 · Synthesizing pattern against corpus…
 · 4 candidate(s) tried, 2 rejected by the fix or the corpus
 · Pattern: setTimeout($$$ARGS, 0)
@@ -112,7 +95,7 @@ Requires Node **>= 22.18** (runs TypeScript directly, no build step) and **pnpm*
 
 ```bash
 pnpm install
-pnpm test         # 14 tests, incl. relational fallback and the CLI exit contract
+pnpm test         # 29 tests, incl. relational fallback and the CLI exit contract
 ./unslop --help   # launcher that finds a local Node if `node` is not on PATH
 pnpm demo         # v0.1 story: three commits, two rules, a reintroduced bug
 pnpm demo:relational  # v0.2 story: the flat ladder fails, the scoped rule lands
@@ -130,7 +113,7 @@ unslop list                                # what has been learned, and from whe
 Or install the release tarball globally, without cloning:
 
 ```bash
-pnpm add -g https://codeberg.org/saadfrhan/unslop/releases/download/v0.2.1/unslop-0.2.1.tgz
+pnpm add -g https://codeberg.org/saadfrhan/unslop/releases/download/v0.3.0/unslop-0.3.0.tgz
 ```
 
 ### Agent skill
@@ -190,8 +173,11 @@ A rule is saved only if all four pass:
 
 1. **Matches the removed code** in the buggy parent.
 2. **Does not match the added code** — the fix itself must stay quiet.
-3. **Zero hits in the working tree** — the repo is the negative corpus, so a broad
-   pattern is rejected by legitimate code elsewhere.
+3. **Zero hits at HEAD** — the repo is the negative corpus, so a broad pattern is
+   rejected by legitimate code elsewhere. The corpus is read from the `HEAD` tree, not
+   the working tree. If it was incomplete (more than 2000 matching files, files over
+   256 KiB, unreadable blobs, or parse failures), warnings are printed and the saved
+   rule is marked low-confidence.
 4. **The emitted YAML passes real `ast-grep`** over 2 bad + 2 good fixtures, including
    identifier-renamed variants and a structural variant with a benign sibling inside the
    callback. A pattern that only works when the bad call is the sole statement is
@@ -284,7 +270,10 @@ Design notes and the reasoning behind each choice: [`DESIGN.md`](./DESIGN.md).
   at the cost of naming the specific setter.
 - **The corpus only knows the current tree.** A rule can be broad in theory
   (`JSON.parse(…)` would be) and still pass if the repo has no other instance today.
-  Oracle 3 is precision against reality, not against hypotheticals.
+  Oracle 3 is precision against reality, not against hypotheticals. When the corpus is
+  truncated or has parse failures, the rule is saved as low-confidence
+  (`severity: warning` and a warning in the ledger and message) rather than silently
+  treated as fully verified.
 - **A commit with several independent fixes** yields several candidate sites; the first
   verifiable one wins. Learn the other one from another commit.
 - **Languages** follow ast-grep: TSX, TypeScript, JavaScript, CSS, HTML.
@@ -321,6 +310,7 @@ examples/patches/     the two fix commits, as forward patches
 examples/setup-demo-repo.sh  rebuilds .unslop-demo/ from template + patches
 examples/demo.sh      the whole story, including a reintroduced bug
 examples/demo.tape    VHS script that records examples/demo.gif
+examples/oracles.tape VHS script that renders examples/oracles.png
 examples/x-demo.tape  VHS script for the 4:5 social cut (x-demo.mp4)
 examples/fixtures/    deliberately bad file the demo reintroduces
 docs/ci.md            CI, pre-commit, and review guidance

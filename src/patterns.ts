@@ -33,6 +33,23 @@ const STRUCTURAL = new Set([
   'jsx_expression',
 ])
 
+const VALUE_KINDS = new Set([
+  'identifier',
+  'property_identifier',
+  'shorthand_property_identifier',
+  'shorthand_property_identifier_pattern',
+  'number',
+  'string',
+  'true',
+  'false',
+  'null',
+  'undefined',
+  'regex',
+  'member_expression',
+  'subscript_expression',
+  'this',
+])
+
 function containsCall(node: SgNode): boolean {
   let found = false
   walk(node, (n) => {
@@ -49,7 +66,10 @@ function containsCall(node: SgNode): boolean {
  * is structure, so abstracting it whole would lose the nested anti-pattern.
  */
 function maskable(node: SgNode): boolean {
-  return STRUCTURAL.has(kindOf(node)) || !containsCall(node)
+  const kind = kindOf(node)
+  if (STRUCTURAL.has(kind)) return true
+  if (containsCall(node)) return false
+  return VALUE_KINDS.has(kind)
 }
 
 /** A callee name is the anti-pattern's identity; never abstract it away. */

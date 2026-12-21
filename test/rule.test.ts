@@ -53,3 +53,19 @@ test('yaml is a loadable ast-grep rule', () => {
   assert.match(rule.yaml, /  pattern: \|-\n    setTimeout\(\$\$\$ARGS, 0\)/)
   assert.match(rule.message, /delete it entirely/)
 })
+
+test('corpus warnings downgrade severity and mark rule low-confidence', () => {
+  const rule = buildRule({
+    id: 'no-set-timeout-zero',
+    lang: Lang.Tsx,
+    pattern: 'setTimeout($$$ARGS, 0)',
+    commit,
+    file: 'src/Modal.tsx',
+    fixSnippet: null,
+    hitsAtParent: 1,
+    corpusWarnings: ['corpus skipped 1 Tsx file(s) larger than 262144 bytes (MAX_BYTES=262144)'],
+  })
+  assert.match(rule.yaml, /^severity: warning$/m)
+  assert.match(rule.yaml, /Confidence: low/)
+  assert.match(rule.yaml, /larger than 262144 bytes/)
+})

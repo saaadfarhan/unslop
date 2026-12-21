@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { Lang } from '@ast-grep/napi'
 
 export interface ChangeBlock {
@@ -42,10 +43,65 @@ export function isLearnable(path: string): boolean {
   return langFor(path) !== null && !IGNORE.some((re) => re.test(path))
 }
 
+const C_ESCAPES: Record<string, number> = {
+  a: 7,
+  b: 8,
+  t: 9,
+  n: 10,
+  v: 11,
+  f: 12,
+  r: 13,
+  '"': 34,
+  '\\': 92,
+}
+
+/** Decode git's core.quotePath C-style path encoding, including octal UTF-8 bytes. */
+function unquoteGitPath(raw: string): string {
+  if (raw.length < 2 || !raw.startsWith('"') || !raw.endsWith('"')) return raw
+  const body = raw.slice(1, -1)
+  const bytes: number[] = []
+  const pushText = (text: string) => {
+    for (const byte of Buffer.from(text, 'utf8')) bytes.push(byte)
+  }
+  for (let i = 0; i < body.length; ) {
+    const ch = body[i]
+    if (ch !== '\\') {
+      const codePoint = body.codePointAt(i)!
+      const text = String.fromCodePoint(codePoint)
+      pushText(text)
+      i += text.length
+      continue
+    }
+    i++
+    if (i >= body.length) {
+      bytes.push(0x5c)
+      break
+    }
+    const next = body[i]
+    if (/[0-7]/.test(next)) {
+      let octal = next
+      i++
+      for (let k = 0; k < 2 && i < body.length && /[0-7]/.test(body[i]); k++, i++) {
+        octal += body[i]
+      }
+      bytes.push(parseInt(octal, 8) & 0xff)
+      continue
+    }
+    if (next in C_ESCAPES) {
+      bytes.push(C_ESCAPES[next])
+      i++
+      continue
+    }
+    pushText(next)
+    i++
+  }
+  return Buffer.from(bytes).toString('utf8')
+}
+
 function pathFromHeader(line: string): string | null {
-  const raw = line.slice(4).trim().split('\t')[0] ?? ''
+  const raw = (line.slice(4).split('\t')[0] ?? '').trim()
   if (raw === '/dev/null') return null
-  return raw.replace(/^[ab]\//, '')
+  return unquoteGitPath(raw).replace(/^[ab]\//, '')
 }
 
 /**
@@ -58,6 +114,7 @@ export function parseDiff(text: string): ChangeBlock[] {
   let oldLine = 0
   let newLine = 0
   let block: ChangeBlock | null = null
+  let inHunk = false
 
   const flush = () => {
     if (block && (block.removed.length || block.added.length) && path && isLearnable(path)) {
@@ -66,18 +123,21 @@ export function parseDiff(text: string): ChangeBlock[] {
     block = null
   }
 
-  for (const line of text.split('\n')) {
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
     if (line.startsWith('diff --git ')) {
       flush()
       path = null
+      inHunk = false
       continue
     }
-    if (line.startsWith('+++ ')) {
+    if (!inHunk && line.startsWith('+++ ')) {
+      flush()
       path = pathFromHeader(line)
       continue
     }
     if (line.startsWith('@@')) {
       flush()
+      inHunk = true
       const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)
       if (m) {
         oldLine = Number(m[1])

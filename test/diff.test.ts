@@ -48,3 +48,47 @@ test('langFor maps extensions to ast-grep languages', () => {
   assert.equal(langFor('a.mjs'), 'JavaScript')
   assert.equal(langFor('a.rb'), null)
 })
+
+test('parseDiff normalizes CRLF line endings and multiline hunk headers', () => {
+  const crlf = DIFF.replace(/\n/g, '\r\n')
+  const blocks = parseDiff(crlf)
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].path, 'src/modal.tsx')
+  assert.equal(blocks[0].removed.length, 3)
+  assert.equal(blocks[0].removed[0].trim(), 'setTimeout(() => {')
+  assert.equal(blocks[0].added[0].trim(), 'ref.current?.focus()')
+})
+
+test('parseDiff unquotes core.quotePath file headers', () => {
+  const diff = [
+    'diff --git "a/src/caf\\303\\251.ts" "b/src/caf\\303\\251.ts"',
+    '--- "a/src/caf\\303\\251.ts"',
+    '+++ "b/src/caf\\303\\251.ts"',
+    '@@ -1234,2 +567,2 @@',
+    '-const old = 1',
+    '+const next = 2',
+    '',
+  ].join('\n')
+  const blocks = parseDiff(diff)
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].path, 'src/café.ts')
+  assert.equal(blocks[0].oldStart, 1234)
+  assert.equal(blocks[0].newStart, 567)
+})
+
+test('parseDiff treats +++ lines inside hunks as added content', () => {
+  const diff = [
+    'diff --git a/src/a.ts b/src/a.ts',
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -1,2 +1,2 @@',
+    '-const old = 1',
+    '+++ payload',
+    '',
+  ].join('\n')
+  const blocks = parseDiff(diff)
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].path, 'src/a.ts')
+  assert.deepEqual(blocks[0].removed, ['const old = 1'])
+  assert.deepEqual(blocks[0].added, ['++ payload'])
+})
