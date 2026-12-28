@@ -1,79 +1,72 @@
 ---
 name: unslop
 description: >
-  Turn bug-fix commits or review corrections into verified, deterministic ast-grep
-  lint rules so coding agents cannot reintroduce past mistakes. Use after fixing a
-  recurring agent anti-pattern, reverting bad code, receiving "never do X" review
-  feedback, or before finishing a task to verify no learned rules are violated.
+  Stop your AI coding agent from repeating the same bug. Use after fixing an annoying
+  AI mistake, telling your AI "don't do that again", reverting bad code, or before
+  finishing a task to verify old bugs haven't sneaked back in. Locks your fix into a
+  permanent project check (using `unslop` in JS/TS git repos, or clean project rules
+  anywhere else).
 ---
 
-# unslop — Deterministic Guardrail Synthesis
+# Unslop — Never Hit the Same AI Bug Twice
 
-`unslop` extracts AST patterns (flat or relational `all`/`has`/`inside` rules) from a
-git commit diff, verifies them against 4 oracles (buggy parent, fix commit, current
-`HEAD` as a negative corpus, and structural fixtures), and writes portable `ast-grep`
-YAML into `.unslop/`.
-
-**Core rule:** Never hand-write `.unslop/rules/*.yml` patterns. Always let `unslop`
-synthesize and verify the AST rule deterministically; your job is to provide a clear
-`--why` rationale and resolve any remaining `HEAD` violations if `unslop` refuses.
+Turn any bug fix or "don't do that again" correction into a permanent guardrail for your project so future AI sessions cannot reintroduce the same mistake.
 
 ---
 
-## When to Invoke
+## When to Use
 
-1. **After fixing a bug or anti-pattern:** You just committed a fix for a mistake an
-   agent could repeat (e.g., `setTimeout(..., 0)`, `useEffect` syncing props to state,
-   unsafe `JSON.parse(JSON.stringify(...))`, raw `dangerouslySetInnerHTML`).
-2. **After human review feedback:** A user says *"don't use X here, use Y instead"*
-   and you commit the correction.
-3. **Pre-flight verification:** Before completing a coding task in a repo that has a
-   `.unslop/` directory, run `unslop check` to verify your changes introduce zero
-   regressions.
+1. **You just fixed an AI mistake:** The AI used the wrong pattern, broke something, or you had to say *"stop doing X, use Y instead"*.
+2. **Before wrapping up a task:** Run a quick check so old bugs don't quietly sneak back in.
+3. **Just installed / trying it out:** Check existing project guardrails or ask what recurring AI habit to ban first.
 
 ---
 
-## Step-by-Step Workflow
+## Workflow
 
-### Step 1: Ensure the Fix Is Committed
-`unslop learn` requires a commit with a parent (`HEAD` vs `HEAD^`).
-- Keep the fix commit focused on **one** anti-pattern when possible.
-- If a commit fixed multiple independent issues, run `unslop learn` per commit or inspect
-  candidates with `unslop explain <ref> --verbose`.
+### 1. Trying It Out (No Recent Fix Yet)
+If the user invokes this skill without a specific bug fix in context:
+- If `.unslop/` exists, run `unslop list` and `unslop check` (via `cli/unslop`, `unslop`, `npx unslop`, or `pnpm dlx unslop`) and summarize the active guardrails.
+- Otherwise, ask one simple question:
+  > *"What's one bug or annoying habit your AI keeps repeating in this project?"*
+  Once they answer, search the codebase for that pattern, fix or confirm the clean replacement, and save the guardrail using Step 2 or Step 3 below.
 
-### Step 2: Synthesize and Verify the Rule
-Run `unslop learn` with a prescriptive `--why` message explaining:
-1. **What** is banned,
-2. **Why** it fails (race condition, stale render, security, perf), and
-3. **What** approved codebase pattern to use instead.
+### 2. Lock In a Fix (JS/TS + Git Repos)
+When the project is a JS/TS git repository and `unslop` can run:
 
-```bash
-# Use local binary if in repo, otherwise pnpm dlx / npx
-pnpm dlx unslop learn HEAD --why "Zero-delay setTimeout runs after React commit and causes focus races. Use useLayoutEffect or direct ref focus on open instead."
-```
+1. **Ensure the fix is a commit:**
+   - If the fix is still in uncommitted working-tree changes, offer to commit just that fix (or ask the user to commit it) so `HEAD` vs `HEAD^` captures the exact before/after.
+   - Keep the commit focused on one fix when possible.
+2. **Run `unslop learn`:**
+   Use whichever runner is available (`./cli/unslop` if bundled, local `unslop`, `npx unslop`, or `pnpm dlx unslop`):
+   ```bash
+   pnpm dlx unslop learn HEAD --why "<what is banned, why it breaks, and what to use instead>"
+   ```
+   Write `--why` in plain, direct language for the next AI session (e.g., *"Don't use JSON.parse(JSON.stringify(x)) to clone state—it drops Dates and Maps. Use structuredClone(x) instead."*).
+3. **Handle refusals in plain English:**
+   - **Same bug still exists elsewhere:** `unslop` will list the exact `file:line` spots where that bad pattern is still in the codebase. Show those spots to the user, offer to clean them up, commit the cleanup, and re-run `unslop learn`.
+   - **Fix was too big or mixed with unrelated edits:** Run `unslop explain HEAD --verbose` to inspect, or split/fall back to Step 3 rather than forcing a brittle rule.
+4. **Stage `.unslop/`:** Remind or help the user commit `.unslop/` so every future session and CI run enforces it.
 
-### Step 3: Handle Refusals (The Auto-Remediation Loop)
-If `unslop learn` refuses to save a rule, read its diagnostic output carefully:
+### 3. Universal Fallback (Non-JS/TS, No Git, or No Node 22+)
+If the project isn't JS/TS, isn't a git repo, or `unslop` CLI isn't available in the environment, **still deliver the guardrail**:
 
-- **Case A: Anti-pattern still exists elsewhere at `HEAD`**
-  `unslop` prints the exact `file:line` locations where the same bad pattern still
-  lives in the working tree (Oracle 3 failure).
-  1. Inspect those locations to confirm they are genuine instances of the same bug.
-  2. Refactor those remaining sites to use the approved pattern and commit the cleanup.
-  3. Re-run `unslop learn <fix-commit> --why "..."` — now that `HEAD` is clean, Oracle 3
-     passes and the rule locks in across the whole repo.
+1. Search the codebase for other occurrences of the bad pattern and offer to fix them.
+2. Add a concise, permanent rule to the project's existing instruction file (`AGENTS.md`, `CLAUDE.md`, or `.cursorrules` — create `AGENTS.md` if none exists):
+   ```markdown
+   ### Guardrail: <Short Rule Name>
+   - **Don't:** <the bad pattern>
+   - **Do:** <the approved replacement>
+   - **Why:** <what breaks if you don't>
+   ```
 
-- **Case B: Only an overfitted exact-identifier pattern survived**
-  Run `pnpm dlx unslop explain HEAD --verbose` to see which candidates failed and why.
-  If the fix was too large (>80 removed lines) or tangled with unrelated edits, split
-  the fix or skip creating a rule rather than forcing a brittle pattern.
-
-### Step 4: Verify Across the Codebase
-Confirm the full rule set passes cleanly:
-
+### 4. Pre-Flight Check (Before Finishing Any Task)
+Before declaring a coding task done in a project with `.unslop/`:
 ```bash
 pnpm dlx unslop check
 ```
+If any rule triggers, fix the flagged code before finishing.
 
-If `.unslop/sgconfig.yml` is new, stage and commit `.unslop/` alongside the fix so CI
-and other agents automatically enforce the new guardrail (`ast-grep scan --config .unslop/sgconfig.yml`).
+---
+
+For CLI flags, relational rule details, and troubleshooting, see [the reference guide](references/troubleshooting.md).
