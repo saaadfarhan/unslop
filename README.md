@@ -1,8 +1,8 @@
 # unslop
 
-[![Codeberg Release](https://img.shields.io/gitea/v/release/saadfrhan/unslop?gitea_url=https%3A%2F%2Fcodeberg.org)](https://codeberg.org/saadfrhan/unslop/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/saaadfarhan/unslop)](https://github.com/saaadfarhan/unslop/releases)
 
-Source: [codeberg.org/saadfrhan/unslop](https://codeberg.org/saadfrhan/unslop)
+Source: [github.com/saaadfarhan/unslop](https://github.com/saaadfarhan/unslop)
 
 **Turn a bug-fix commit into a deterministic lint rule with an agent-readable error message.**
 
@@ -113,14 +113,14 @@ unslop list                                # what has been learned, and from whe
 Or install the release tarball globally, without cloning:
 
 ```bash
-pnpm add -g https://codeberg.org/saadfrhan/unslop/releases/download/v0.3.0/unslop-0.3.0.tgz
+pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.3.0/unslop-0.3.0.tgz
 ```
 
 ### Agent skill
 
 ```bash
 # Install the unslop skill (Claude Code, Cursor, Codex, Antigravity, etc.)
-npx skills add saadfrhan/unslop
+npx skills add saaadfarhan/unslop
 # Or from a local clone: cp -r /path/to/unslop/skills/unslop ~/.agents/skills/unslop
 ```
 
