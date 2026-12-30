@@ -13,8 +13,10 @@ mkdir -p "$PACK_DIR" "$PREFIX" "$REPO"
 pnpm --dir "$ROOT" pack --pack-destination "$PACK_DIR"
 TARBALL="$(find "$PACK_DIR" -maxdepth 1 -name 'unslop-*.tgz' -print -quit)"
 printf '{"private":true}\n' > "$PREFIX/package.json"
-pnpm --dir "$PREFIX" add --allow-build=@ast-grep/cli "$TARBALL"
-BIN="$PREFIX/node_modules/.bin/unslop"
+export PNPM_HOME="$PREFIX"
+export PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH"
+pnpm add -g --allow-build=@ast-grep/cli "$TARBALL"
+BIN="$(command -v unslop)"
 
 echo '── installed CLI help ──'
 "$BIN" --help

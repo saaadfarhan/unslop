@@ -1,6 +1,6 @@
 {
   "name": "unslop",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Turn a bug-fix commit into a deterministic, agent-readable lint rule.",
   "files": [
     "dist"

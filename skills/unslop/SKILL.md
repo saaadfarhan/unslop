@@ -36,7 +36,7 @@ When the project is a JS/TS git repository:
 
 1. **Ensure the correct CLI is available:** Run `unslop --help`. Use the local `unslop` only if its help lists the `learn` command. Otherwise, ask the user before installing the release tarball:
    ```bash
-   pnpm add -g --allow-build=@ast-grep/cli https://github.com/saaadfarhan/unslop/releases/download/v0.3.1/unslop-0.3.1.tgz
+   pnpm add -g --allow-build=@ast-grep/cli https://github.com/saaadfarhan/unslop/releases/download/v0.3.2/unslop-0.3.2.tgz
    ```
    After installation, run `unslop --help` again and confirm it lists `learn`. If installation is unavailable or the user declines, use the Universal Fallback in Step 3.
 

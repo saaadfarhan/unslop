@@ -113,7 +113,7 @@ unslop list                                # what has been learned, and from whe
 Or install the release tarball globally, without cloning:
 
 ```bash
-pnpm add -g --allow-build=@ast-grep/cli https://github.com/saaadfarhan/unslop/releases/download/v0.3.1/unslop-0.3.1.tgz
+pnpm add -g --allow-build=@ast-grep/cli https://github.com/saaadfarhan/unslop/releases/download/v0.3.2/unslop-0.3.2.tgz
 ```
 
 ### Agent skill

@@ -1,18 +1,21 @@
+import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Lang } from '@ast-grep/napi'
 import type { Fixtures } from './verify.ts'
 
-const PROJECT_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export function astGrepBin(): string {
   const override = process.env.UNSLOP_AST_GREP_BIN
   if (override) return override
-  const local = join(PROJECT_ROOT, 'node_modules', '.bin', 'ast-grep')
-  return existsSync(local) ? local : 'ast-grep'
+  try {
+    const pkg = createRequire(import.meta.url).resolve('@ast-grep/cli/package.json')
+    const bin = join(dirname(pkg), process.platform === 'win32' ? 'ast-grep.exe' : 'ast-grep')
+    if (existsSync(bin)) return bin
+  } catch {}
+  return 'ast-grep'
 }
 
 export interface Finding {
