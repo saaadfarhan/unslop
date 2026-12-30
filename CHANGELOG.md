@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/) and releases are published from `v*` tags.
 
+## [0.3.2] - 2026-12-30
+
+### Fixed
+
+- `learn` and `check` failing to find ast-grep after a global install.
+
+### Changed
+
+- The package smoke test now installs globally.
+
 ## [0.3.1] - 2026-12-30
 
 ### Added
@@ -13,6 +23,15 @@ All notable changes to this project are documented here. This project follows
 
 - Release tarballs now ship compiled JavaScript from `dist/` instead of running TypeScript source directly.
 - Updated install guidance for the `v0.3.1` tarball and pnpm's native build approval.
+
+### Fixed
+
+- Installed CLI crashing with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
+- Docs and the agent skill telling users to run the unrelated `unslop` package from npm.
+
+### Known issues
+
+- `learn` and `check` can fail to find ast-grep after a global install. Use 0.3.2.
 
 ## [0.3.0] - 2026-12-21
 
