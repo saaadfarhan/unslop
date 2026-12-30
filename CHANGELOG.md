@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/) and releases are published from `v*` tags.
 
+## [0.3.1] - 2026-12-30
+
+### Added
+
+- CI and release smoke test for installing the packed CLI and learning a rule.
+
+### Changed
+
+- Release tarballs now ship compiled JavaScript from `dist/` instead of running TypeScript source directly.
+- Updated install guidance for the `v0.3.1` tarball and pnpm's native build approval.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
@@ -101,6 +112,7 @@ First release.
   hypothetical code.
 - No `fix:` auto-rewrite is emitted; the replacement is carried in the message.
 
+[0.3.1]: https://github.com/saaadfarhan/unslop/releases/tag/v0.3.1
 [0.3.0]: https://github.com/saaadfarhan/unslop/releases/tag/v0.3.0
 [0.2.1]: https://github.com/saaadfarhan/unslop/releases/tag/v0.2.1
 [0.2.0]: https://github.com/saaadfarhan/unslop/releases/tag/v0.2.0

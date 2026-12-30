@@ -1,10 +1,13 @@
 {
   "name": "unslop",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Turn a bug-fix commit into a deterministic, agent-readable lint rule.",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "bin": {
-    "unslop": "./bin/unslop.ts"
+    "unslop": "./dist/bin/unslop.js"
   },
   "engines": {
     "node": ">=22.18",
@@ -13,6 +16,9 @@
   "scripts": {
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json && chmod +x dist/bin/unslop.js",
+    "prepack": "pnpm build",
+    "smoke:pack": "bash scripts/smoke-pack.sh",
     "demo": "bash examples/demo.sh",
     "demo:record": "vhs examples/demo.tape",
     "demo:x": "vhs examples/x-demo.tape",

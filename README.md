@@ -20,7 +20,7 @@ Every agent mistake that survives review is a missing constraint. `unslop` mines
 constraints out of your own git history:
 
 ```
-pnpm dlx unslop learn <commit-sha>
+unslop learn <commit-sha>
 ```
 
 It reads the commit, isolates the anti-pattern that the fix removed, synthesises an
@@ -29,7 +29,7 @@ the rule until it is proven** against the buggy revision, the fixed revision, th
 the repo, and generated fixtures.
 
 ```console
-$ pnpm dlx unslop learn 2993044
+$ unslop learn 2993044
 
 🔍 Analyzing commit 2993044 ("fix: remove setTimeout race when focusing the modal")
 · src/components/Modal.tsx:13  -4 +1  call_expression
@@ -113,7 +113,7 @@ unslop list                                # what has been learned, and from whe
 Or install the release tarball globally, without cloning:
 
 ```bash
-pnpm add -g https://github.com/saaadfarhan/unslop/releases/download/v0.3.0/unslop-0.3.0.tgz
+pnpm add -g --allow-build=@ast-grep/cli https://github.com/saaadfarhan/unslop/releases/download/v0.3.1/unslop-0.3.1.tgz
 ```
 
 ### Agent skill
@@ -218,9 +218,9 @@ and no source files are edited.
 
 ### Runtime
 
-- Node **>= 22.18**, native TypeScript execution — no build step.
+- Node **>= 22.18**. The source CLI runs directly in Node; packed releases ship compiled JavaScript.
 - ast-grep ships as a dependency (`@ast-grep/cli` + `@ast-grep/napi`).
-- Install via `pnpm dlx unslop`, `pnpm link --global`, or the release tarball.
+- Install with `pnpm link --global` from a clone, or install the release tarball globally.
 
 ## How the pattern is synthesised
 
@@ -293,7 +293,7 @@ Design notes and the reasoning behind each choice: [`DESIGN.md`](./DESIGN.md).
 ## Layout
 
 ```
-bin/unslop.ts         CLI: learn / explain / check / list
+bin/unslop.ts         CLI source; `pnpm build` emits the packaged `dist/` executable
 src/diff.ts           unified-diff parser + source filtering
 src/git.ts            commit metadata, file-at-revision, worktrees
 src/nodes.ts          AST helpers: node selection, deterministic renaming

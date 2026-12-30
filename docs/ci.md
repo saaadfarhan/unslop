@@ -43,7 +43,7 @@ where an agent can read it.
 If you would rather not add a dependency, install the binary directly:
 
 ```yaml
-      - run: pnpm add -g @ast-grep/cli
+      - run: pnpm add -g --allow-build=@ast-grep/cli @ast-grep/cli
       - run: ast-grep scan --config .unslop/sgconfig.yml
 ```
 
